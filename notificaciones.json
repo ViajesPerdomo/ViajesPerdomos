@@ -61,5 +61,16 @@
     "fecha": "2026-12-01T17:21:46.665Z",
     "leida": true,
     "informada": false
+  },
+  {
+    "id": "1796159052516_notif",
+    "tipo": "nueva_reserva",
+    "mensaje": "🚌 Nueva reserva: Kendry reservó 1 asiento(s) para el viaje Puerto Padre → La Habana (2026-12-07).",
+    "cliente": "Kendry",
+    "email": "kendrymartinezdelgado@gmail.com",
+    "codigoReserva": "VP-BMAO38",
+    "fecha": "2026-12-01T21:04:12.516Z",
+    "leida": false,
+    "informada": false
   }
 ]
