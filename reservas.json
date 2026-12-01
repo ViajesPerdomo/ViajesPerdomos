@@ -31,5 +31,21 @@
     "estado": "rechazada",
     "createdAt": "2026-12-01T17:20:27.582Z",
     "motivoCancelacion": "Se rompió la guagua"
+  },
+  {
+    "nombre": "Kendry",
+    "email": "kendrymartinezdelgado@gmail.com",
+    "gestorCodigo": "Lisvania",
+    "ci": "03112074649",
+    "telefono": "56918781",
+    "guaguaId": "A2",
+    "fechaViaje": "2026-12-07",
+    "cantidad": 1,
+    "id": "1796159049871",
+    "codigo": "VP-BMAO38",
+    "total": 20000,
+    "moneda": "CUP",
+    "estado": "pendiente",
+    "createdAt": "2026-12-01T21:04:09.871Z"
   }
 ]
