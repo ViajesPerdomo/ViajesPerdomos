@@ -65,8 +65,11 @@
     @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 
     /* --- HOME & BUSCADOR --- */
-    .hero { background: var(--primary-dark); color: white; padding: 2rem 1rem 3.5rem; text-align: center; border-radius: var(--radius); margin-bottom: 2rem; }
+    .hero { background: var(--primary-dark); color: white; padding: 2rem 1rem 3.5rem; text-align: center; border-radius: var(--radius); margin-bottom: 2rem; position: relative; }
     .hero h1 { font-size: 1.8rem; margin-bottom: 0.5rem; }
+    
+    .btn-refresh-icon { position: absolute; top: 1rem; right: 1rem; background: rgba(255,255,255,0.2); border: none; color: white; border-radius: 50%; width: 36px; height: 36px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; transition: transform 0.3s; }
+    .btn-refresh-icon:hover { transform: rotate(180deg); background: rgba(255,255,255,0.3); }
 
     .search-box { background: white; border-radius: var(--radius); padding: 0.9rem; max-width: 900px; margin: -3rem auto 1.5rem; box-shadow: 0 4px 15px rgba(0,0,0,0.1); position: relative; z-index: 10; }
 
@@ -208,6 +211,9 @@
 
       <section id="view-home" class="view active">
         <div class="hero">
+          <button onclick="refrescarDatos()" class="btn-refresh-icon" title="Actualizar viajes">
+            🔄
+          </button>
           <h1 id="hero-titulo">Viaja cómodo por Cuba</h1>
           <p id="hero-subtitulo">Guaguas Yutong con A/C y WiFi.</p>
         </div>
@@ -277,7 +283,12 @@
       </section>
 
       <section id="view-reservas" class="view">
-        <h2 style="color: var(--primary); margin-bottom: 1rem;">Mis Reservas</h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+          <h2 style="color: var(--primary); margin: 0;">Mis Reservas</h2>
+          <button onclick="cargarMisReservas(true)" class="btn-main" style="width: auto; margin: 0; padding: 0.4rem 1rem; font-size: 0.9rem; display: flex; align-items: center; gap: 0.4rem;">
+            🔄 Refrescar
+          </button>
+        </div>
         <div id="lista-reservas"></div>
       </section>
 
@@ -400,6 +411,14 @@
       toast.style.background = tipo === 'success' ? 'var(--success)' : 'var(--danger)';
       toast.classList.add('show');
       setTimeout(() => toast.classList.remove('show'), 3000);
+    }
+
+    // ==========================================
+    // FUNCIÓN REFRESCAR (Para Inicio)
+    // ==========================================
+    async function refrescarDatos() {
+      mostrarToast('Actualizando viajes...', 'success');
+      await cargarGuaguas();
     }
 
     // ==========================================
@@ -934,15 +953,17 @@
     // ==========================================
     // MIS RESERVAS
     // ==========================================
-    async function cargarMisReservas() {
+    async function cargarMisReservas(mostrarAviso = false) {
       const contenedor = $('#lista-reservas');
-      contenedor.innerHTML = '<p>Cargando reservas...</p>';
+      contenedor.innerHTML = '<p>Actualizando reservas...</p>';
+      
+      if (mostrarAviso) mostrarToast('Actualizando reservas...', 'success');
+
       try {
         const res = await fetch('/api/reservas');
         if (!res.ok) throw new Error();
         const todas = await res.json();
         
-        // Comparación insensible a mayúsculas y espacios
         const misReservas = todas.filter(r => r.email.toLowerCase().trim() === USER.email.toLowerCase().trim());
 
         if (misReservas.length === 0) {
@@ -988,8 +1009,12 @@
         contenedor.querySelectorAll('[data-qr]').forEach(btn => {
           btn.addEventListener('click', () => mostrarQR(btn.dataset.qr));
         });
+
+        if (mostrarAviso) mostrarToast('Reservas actualizadas');
+
       } catch (error) {
         contenedor.innerHTML = '<p>Error al cargar las reservas.</p>';
+        if (mostrarAviso) mostrarToast('Error al actualizar', 'error');
       }
     }
 
@@ -1087,17 +1112,17 @@
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js').then(reg => {
-          reg.onupdatefound = () => {
-            const installingWorker = reg.installing;
-            installingWorker.onstatechange = () => {
-              if (installingWorker.state === 'installed') {
-                if (navigator.serviceWorker.controller) {
-                  console.log('Nueva versión disponible. Recargando...');
+          if (navigator.serviceWorker.controller) {
+            reg.onupdatefound = () => {
+              const installingWorker = reg.installing;
+              installingWorker.onstatechange = () => {
+                if (installingWorker.state === 'installed') {
+                  console.log('Nueva versión instalada. Recargando...');
                   window.location.reload();
                 }
-              }
+              };
             };
-          };
+          }
         }).catch(err => {
           console.warn('SW no registrado:', err);
         });
