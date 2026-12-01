@@ -238,5 +238,21 @@
     "imagen": null,
     "fecha": "2027-01-21",
     "asientosDisp": 45
+  },
+  {
+    "id": "A1",
+    "placa": "A1",
+    "origen": "La Habana",
+    "destino": "Puerto Padre",
+    "precio": 20000,
+    "moneda": "CUP",
+    "salida": "15:00",
+    "duracion": 7,
+    "asientos": 45,
+    "estado": "funcionamiento",
+    "motivoTaller": "",
+    "imagen": null,
+    "fecha": "2027-01-28",
+    "asientosDisp": 45
   }
 ]
