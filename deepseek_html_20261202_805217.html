@@ -1,0 +1,1148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="description" content="Perdomos - Reserva tus pasajes de ómnibus nacionales de forma rápida y segura. Consulta horarios, rutas y paga al abordar.">
+    <title>Perdomos - Pasajes de ómnibus nacionales</title>
+    
+    <link rel="manifest" href='data:application/manifest+json,{"name":"Perdomos","short_name":"Perdomos","start_url":"./","display":"standalone","background_color":"%230f172a","theme_color":"%230f172a","icons":[{"src":"https://viajesperdomos.onrender.com/favicon.ico","sizes":"64x64","type":"image/x-icon"}]}'>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        :root {
+            --primary: #10b981;
+            --primary-dark: #059669;
+            --accent: #f59e0b;
+            --bg: #0f172a;
+            --bg-card: #1e293b;
+            --text: #f1f5f9;
+            --text-muted: #94a3b8;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            overflow-x: hidden;
+            line-height: 1.6;
+        }
+
+        .bg-gradient {
+            position: fixed;
+            inset: 0;
+            background: 
+                radial-gradient(circle at 20% 20%, rgba(16, 185, 129, 0.25) 0%, transparent 50%),
+                radial-gradient(circle at 80% 80%, rgba(245, 158, 11, 0.18) 0%, transparent 50%),
+                radial-gradient(circle at 50% 50%, rgba(59, 130, 246, 0.12) 0%, transparent 70%);
+            z-index: -1;
+            animation: pulse 8s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 2rem 1.5rem;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 2.5rem;
+            animation: fadeInDown 0.8s ease;
+        }
+
+        .logo {
+            width: 90px;
+            height: 90px;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            border-radius: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.8rem;
+            margin: 0 auto 1.2rem;
+            box-shadow: 0 10px 40px rgba(16, 185, 129, 0.4);
+            animation: float 3s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+
+        h1 {
+            font-size: clamp(1.8rem, 5vw, 2.5rem);
+            font-weight: 800;
+            background: linear-gradient(135deg, #fff, #6ee7b7);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 0.5rem;
+        }
+
+        .subtitle {
+            color: var(--text-muted);
+            font-size: 1.05rem;
+            max-width: 520px;
+            margin: 0 auto;
+        }
+
+        .badge-expansion {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            background: rgba(245, 158, 11, 0.15);
+            border: 1px solid rgba(245, 158, 11, 0.35);
+            color: var(--accent);
+            font-size: 0.78rem;
+            font-weight: 600;
+            padding: 0.35rem 0.85rem;
+            border-radius: 999px;
+            margin-top: 1rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .features {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 1rem;
+            width: 100%;
+            margin-bottom: 2.5rem;
+        }
+
+        .feature {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(148, 163, 184, 0.15);
+            border-radius: 16px;
+            padding: 1.5rem;
+            text-align: center;
+            transition: all 0.3s ease;
+            animation: fadeInUp 0.8s ease backwards;
+        }
+
+        .feature:nth-child(1) { animation-delay: 0.1s; }
+        .feature:nth-child(2) { animation-delay: 0.2s; }
+        .feature:nth-child(3) { animation-delay: 0.3s; }
+        .feature:nth-child(4) { animation-delay: 0.4s; }
+
+        .feature:hover {
+            transform: translateY(-4px);
+            border-color: var(--primary);
+            box-shadow: 0 10px 30px rgba(16, 185, 129, 0.2);
+        }
+
+        .feature-icon {
+            font-size: 2rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .feature h3 {
+            font-size: 1rem;
+            margin-bottom: 0.4rem;
+            color: var(--text);
+        }
+
+        .feature p {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        .screenshots-section {
+            width: 100%;
+            margin-bottom: 2.5rem;
+            animation: fadeInUp 0.8s ease 0.45s backwards;
+        }
+
+        .screenshots-title {
+            text-align: center;
+            font-size: 1.15rem;
+            font-weight: 700;
+            margin-bottom: 1.2rem;
+            color: var(--text);
+        }
+
+        .screenshots-title span {
+            color: var(--primary);
+        }
+
+        .carousel-wrapper {
+            position: relative;
+            width: 100%;
+        }
+
+        .carousel {
+            display: flex;
+            gap: 1rem;
+            overflow-x: auto;
+            scroll-snap-type: x mandatory;
+            scroll-behavior: smooth;
+            padding: 0.5rem 0 1rem;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+        }
+
+        .carousel::-webkit-scrollbar {
+            display: none;
+        }
+
+        .screenshot {
+            flex: 0 0 auto;
+            scroll-snap-align: center;
+            width: 220px;
+            border-radius: 20px;
+            overflow: hidden;
+            border: 2px solid rgba(148, 163, 184, 0.2);
+            background: #0a0f1e;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+            transition: all 0.3s ease;
+            cursor: pointer;
+            position: relative;
+            aspect-ratio: 9 / 19.5;
+        }
+
+        .screenshot:hover {
+            transform: translateY(-4px) scale(1.02);
+            border-color: var(--primary);
+            box-shadow: 0 15px 40px rgba(16, 185, 129, 0.3);
+        }
+
+        .screenshot img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .screenshot .placeholder {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.15), rgba(245, 158, 11, 0.1));
+            color: var(--text-muted);
+            font-size: 0.8rem;
+            text-align: center;
+            padding: 1rem;
+        }
+
+        .screenshot .placeholder .ph-icon {
+            font-size: 2rem;
+        }
+
+        .carousel-nav {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            background: rgba(30, 41, 59, 0.95);
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 1.1rem;
+            transition: all 0.25s ease;
+            z-index: 5;
+            backdrop-filter: blur(10px);
+        }
+
+        .carousel-nav:hover {
+            background: var(--primary);
+            border-color: var(--primary);
+            color: white;
+        }
+
+        .carousel-nav:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+
+        .carousel-nav.prev { left: -8px; }
+        .carousel-nav.next { right: -8px; }
+
+        @media (max-width: 600px) {
+            .carousel-nav { display: none; }
+        }
+
+        .carousel-dots {
+            display: flex;
+            justify-content: center;
+            gap: 0.4rem;
+            margin-top: 0.5rem;
+        }
+
+        .carousel-dots .dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: rgba(148, 163, 184, 0.3);
+            transition: all 0.3s ease;
+            cursor: pointer;
+            border: none;
+            padding: 0;
+        }
+
+        .carousel-dots .dot.active {
+            background: var(--primary);
+            width: 18px;
+            border-radius: 999px;
+        }
+
+        .lightbox {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.92);
+            backdrop-filter: blur(8px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+            padding: 1.5rem;
+        }
+
+        .lightbox.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .lightbox img {
+            max-width: 100%;
+            max-height: 90vh;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8);
+        }
+
+        .lightbox-close {
+            position: absolute;
+            top: 1.5rem;
+            right: 1.5rem;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: white;
+            font-size: 1.3rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+        }
+
+        .lightbox-close:hover {
+            background: rgba(239, 68, 68, 0.3);
+        }
+
+        .notice-payment {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            background: rgba(16, 185, 129, 0.1);
+            border: 1px solid rgba(16, 185, 129, 0.35);
+            border-radius: 14px;
+            padding: 1rem 1.2rem;
+            width: 100%;
+            max-width: 500px;
+            margin-bottom: 1.5rem;
+            animation: fadeInUp 0.8s ease 0.5s backwards;
+        }
+
+        .notice-payment .notice-icon {
+            font-size: 1.8rem;
+            flex-shrink: 0;
+        }
+
+        .notice-payment .notice-text strong {
+            display: block;
+            color: var(--primary);
+            font-size: 0.95rem;
+            margin-bottom: 0.2rem;
+        }
+
+        .notice-payment .notice-text span {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            line-height: 1.4;
+        }
+
+        .actions {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            width: 100%;
+            max-width: 400px;
+            animation: fadeInUp 0.8s ease 0.55s backwards;
+        }
+
+        .btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.6rem;
+            padding: 1.1rem 1.5rem;
+            border-radius: 14px;
+            font-size: 1.05rem;
+            font-weight: 600;
+            text-decoration: none;
+            border: none;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-family: inherit;
+            width: 100%;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+            color: white;
+            box-shadow: 0 8px 25px rgba(16, 185, 129, 0.4);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 35px rgba(16, 185, 129, 0.5);
+        }
+
+        .btn-primary:active {
+            transform: translateY(0);
+        }
+
+        .btn-secondary {
+            background: rgba(30, 41, 59, 0.9);
+            color: var(--text);
+            border: 1px solid rgba(148, 163, 184, 0.3);
+        }
+
+        .btn-secondary:hover {
+            background: rgba(51, 65, 85, 0.9);
+            border-color: var(--accent);
+        }
+
+        .btn-icon {
+            font-size: 1.2rem;
+        }
+
+        .secondary-links {
+            display: flex;
+            gap: 0.75rem;
+            width: 100%;
+            max-width: 400px;
+            margin-top: 0.25rem;
+        }
+
+        .btn-link {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.4rem;
+            padding: 0.8rem 1rem;
+            border-radius: 12px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            background: transparent;
+            color: var(--text-muted);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            cursor: pointer;
+            transition: all 0.25s ease;
+            font-family: inherit;
+            text-decoration: none;
+        }
+
+        .btn-link:hover {
+            color: var(--text);
+            border-color: var(--primary);
+            background: rgba(16, 185, 129, 0.08);
+        }
+
+        .btn-link .link-icon {
+            font-size: 1rem;
+        }
+
+        footer {
+            margin-top: auto;
+            padding-top: 2rem;
+            text-align: center;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            animation: fadeIn 1s ease 0.7s backwards;
+        }
+
+        footer a {
+            color: var(--primary);
+            text-decoration: none;
+        }
+
+        @keyframes fadeInDown {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .install-banner {
+            display: none;
+            background: rgba(245, 158, 11, 0.1);
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            border-radius: 12px;
+            padding: 1rem;
+            margin-bottom: 1.5rem;
+            width: 100%;
+            max-width: 400px;
+            font-size: 0.9rem;
+            text-align: center;
+        }
+
+        .install-banner.show {
+            display: block;
+            animation: fadeInUp 0.5s ease;
+        }
+
+        .install-banner button {
+            background: var(--accent);
+            color: var(--bg);
+            border: none;
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 0.5rem;
+            font-family: inherit;
+        }
+
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(6px);
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            z-index: 1000;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+            padding: 0;
+        }
+
+        @media (min-width: 600px) {
+            .modal-overlay {
+                align-items: center;
+                padding: 1.5rem;
+            }
+        }
+
+        .modal-overlay.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .modal {
+            background: var(--bg-card);
+            border-radius: 24px 24px 0 0;
+            width: 100%;
+            max-width: 600px;
+            max-height: 85vh;
+            overflow-y: auto;
+            transform: translateY(100%);
+            transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 1px solid rgba(148, 163, 184, 0.15);
+            box-shadow: 0 -10px 50px rgba(0, 0, 0, 0.5);
+        }
+
+        @media (min-width: 600px) {
+            .modal {
+                border-radius: 24px;
+                transform: translateY(20px);
+                max-height: 80vh;
+            }
+            .modal-overlay.active .modal {
+                transform: translateY(0);
+            }
+        }
+
+        .modal-overlay.active .modal {
+            transform: translateY(0);
+        }
+
+        .modal-header {
+            position: sticky;
+            top: 0;
+            background: var(--bg-card);
+            padding: 1.2rem 1.5rem;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            z-index: 10;
+        }
+
+        .modal-header::before {
+            content: '';
+            position: absolute;
+            top: 0.5rem;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 40px;
+            height: 4px;
+            background: rgba(148, 163, 184, 0.3);
+            border-radius: 999px;
+        }
+
+        @media (min-width: 600px) {
+            .modal-header::before { display: none; }
+        }
+
+        .modal-title {
+            font-size: 1.15rem;
+            font-weight: 700;
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .modal-close {
+            background: rgba(148, 163, 184, 0.1);
+            border: none;
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            color: var(--text-muted);
+            font-size: 1.1rem;
+            transition: all 0.2s ease;
+            font-family: inherit;
+        }
+
+        .modal-close:hover {
+            background: rgba(239, 68, 68, 0.2);
+            color: #f87171;
+        }
+
+        .modal-body {
+            padding: 1.5rem;
+        }
+
+        .faq-item {
+            border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+            padding: 1rem 0;
+        }
+
+        .faq-item:first-child { padding-top: 0; }
+        .faq-item:last-child { border-bottom: none; padding-bottom: 0; }
+
+        .faq-question {
+            font-weight: 600;
+            color: var(--text);
+            font-size: 0.95rem;
+            margin-bottom: 0.4rem;
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .faq-question::before {
+            content: '❓';
+            font-size: 0.85rem;
+            flex-shrink: 0;
+        }
+
+        .faq-answer {
+            color: var(--text-muted);
+            font-size: 0.88rem;
+            line-height: 1.5;
+            padding-left: 1.4rem;
+        }
+
+        .about-content p {
+            color: var(--text-muted);
+            font-size: 0.92rem;
+            margin-bottom: 1rem;
+            line-height: 1.6;
+        }
+
+        .about-content p strong { color: var(--text); }
+
+        .about-values {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+            margin-top: 1.5rem;
+        }
+
+        .about-value {
+            display: flex;
+            gap: 0.75rem;
+            background: rgba(16, 185, 129, 0.06);
+            border: 1px solid rgba(16, 185, 129, 0.15);
+            border-radius: 12px;
+            padding: 0.9rem 1rem;
+        }
+
+        .about-value .value-icon {
+            font-size: 1.5rem;
+            flex-shrink: 0;
+        }
+
+        .about-value .value-text strong {
+            display: block;
+            color: var(--primary);
+            font-size: 0.9rem;
+            margin-bottom: 0.15rem;
+        }
+
+        .about-value .value-text span {
+            color: var(--text-muted);
+            font-size: 0.83rem;
+            line-height: 1.4;
+        }
+
+        .about-cta {
+            margin-top: 1.5rem;
+            padding: 1rem;
+            background: rgba(245, 158, 11, 0.08);
+            border: 1px dashed rgba(245, 158, 11, 0.35);
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        .about-cta p {
+            color: var(--accent);
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-bottom: 0;
+        }
+
+        @media (max-width: 480px) {
+            .container { padding: 1.5rem 1rem; }
+            .logo { width: 75px; height: 75px; font-size: 2.2rem; }
+            .feature { padding: 1.2rem; }
+            .notice-payment { padding: 0.85rem 1rem; gap: 0.6rem; }
+            .notice-payment .notice-icon { font-size: 1.5rem; }
+            .btn-link { font-size: 0.82rem; padding: 0.7rem 0.6rem; }
+            .screenshot { width: 180px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-gradient"></div>
+    
+    <div class="container">
+        <header>
+            <div class="logo">🚌</div>
+            <h1>Perdomos</h1>
+            <p class="subtitle">Reserva tus pasajes de ómnibus nacionales de forma rápida y segura, sin filas</p>
+            <span class="badge-expansion">🚀 En constante expansión</span>
+        </header>
+
+        <section class="features">
+            <div class="feature">
+                <div class="feature-icon">🎫</div>
+                <h3>Reserva Tu Asiento</h3>
+                <p>Asegura tu lugar en pocos pasos desde tu celular</p>
+            </div>
+            <div class="feature">
+                <div class="feature-icon">🕐</div>
+                <h3>Horarios y Rutas</h3>
+                <p>Consulta salidas y frecuencias en tiempo real</p>
+            </div>
+            <div class="feature">
+                <div class="feature-icon">💵</div>
+                <h3>Pago al Abordar</h3>
+                <p>Reserva ahora y paga cuando subas al ómnibus</p>
+            </div>
+            <div class="feature">
+                <div class="feature-icon">📲</div>
+                <h3>Tu Pasaje Digital</h3>
+                <p>Lleva tu boleto en el celular, sin papeles</p>
+            </div>
+        </section>
+
+        <section class="screenshots-section">
+            <h2 class="screenshots-title">Así se ve <span>Perdomos</span> por dentro 📱</h2>
+            <div class="carousel-wrapper">
+                <button class="carousel-nav prev" id="carouselPrev" aria-label="Anterior">‹</button>
+                <button class="carousel-nav next" id="carouselNext" aria-label="Siguiente">›</button>
+                
+                <div class="carousel" id="carousel">
+                    <div class="screenshot" data-index="0">
+                        <img src="https://viajesperdomos.onrender.com/screenshots/1.jpg" 
+                             alt="Pantalla de inicio" 
+                             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                        <div class="placeholder" style="display:none;">
+                            <div class="ph-icon">🏠</div>
+                            <div>Pantalla de inicio</div>
+                        </div>
+                    </div>
+                    <div class="screenshot" data-index="1">
+                        <img src="https://viajesperdomos.onrender.com/screenshots/2.jpg" 
+                             alt="Búsqueda de rutas"
+                             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                        <div class="placeholder" style="display:none;">
+                            <div class="ph-icon">🔍</div>
+                            <div>Búsqueda de rutas</div>
+                        </div>
+                    </div>
+                    <div class="screenshot" data-index="2">
+                        <img src="https://viajesperdomos.onrender.com/screenshots/3.jpg" 
+                             alt="Selección de asientos"
+                             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                        <div class="placeholder" style="display:none;">
+                            <div class="ph-icon">💺</div>
+                            <div>Selección de asientos</div>
+                        </div>
+                    </div>
+                    <div class="screenshot" data-index="3">
+                        <img src="https://viajesperdomos.onrender.com/screenshots/4.jpg" 
+                             alt="Confirmación de reserva"
+                             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                        <div class="placeholder" style="display:none;">
+                            <div class="ph-icon">✅</div>
+                            <div>Confirmación de reserva</div>
+                        </div>
+                    </div>
+                    <div class="screenshot" data-index="4">
+                        <img src="https://viajesperdomos.onrender.com/screenshots/5.jpg" 
+                             alt="Mi pasaje digital"
+                             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                        <div class="placeholder" style="display:none;">
+                            <div class="ph-icon">🎫</div>
+                            <div>Mi pasaje digital</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="carousel-dots" id="carouselDots"></div>
+            </div>
+        </section>
+
+        <div class="notice-payment">
+            <div class="notice-icon">💵</div>
+            <div class="notice-text">
+                <strong>Pago al abordar</strong>
+                <span>Reserva tu pasaje desde la app y realiza el pago directamente al subir al ómnibus. Sin pagos online ni cargos por adelantado.</span>
+            </div>
+        </div>
+
+        <div class="install-banner" id="installBanner">
+            <strong>📲 Instala la app</strong>
+            <p>Accede más rápido desde tu pantalla de inicio</p>
+            <button id="installBtn">Instalar ahora</button>
+        </div>
+
+        <div class="actions">
+            <a href="https://viajesperdomos.onrender.com/" class="btn btn-primary" id="openBtn">
+                <span class="btn-icon">🌐</span>
+                Abrir desde el navegador
+            </a>
+            <a href="/descargar-apk" class="btn btn-secondary" id="downloadApk">
+                <span class="btn-icon">⬇️</span>
+                Descargar APK
+            </a>
+
+            <div class="secondary-links">
+                <button class="btn-link" id="openFaq">
+                    <span class="link-icon">❓</span>
+                    Preguntas frecuentes
+                </button>
+                <button class="btn-link" id="openAbout">
+                    <span class="link-icon">ℹ️</span>
+                    Acerca de nosotros
+                </button>
+            </div>
+        </div>
+
+        <footer>
+            <p>© 2025 Perdomos · Pasajes de ómnibus nacionales</p>
+        </footer>
+    </div>
+
+    <div class="lightbox" id="lightbox" role="dialog" aria-modal="true">
+        <button class="lightbox-close" id="lightboxClose" aria-label="Cerrar">✕</button>
+        <img src="" alt="Screenshot ampliado" id="lightboxImg">
+    </div>
+
+    <div class="modal-overlay" id="faqModal" role="dialog" aria-modal="true" aria-labelledby="faqTitle">
+        <div class="modal">
+            <div class="modal-header">
+                <div class="modal-title" id="faqTitle">❓ Preguntas frecuentes</div>
+                <button class="modal-close" data-close="faqModal" aria-label="Cerrar">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="faq-item">
+                    <div class="faq-question">¿Cómo reservo mi pasaje?</div>
+                    <div class="faq-answer">Descarga la app o ábrela desde el navegador, elige tu ruta, fecha y asiento disponible. Confirma tu reserva y listo.</div>
+                </div>
+                <div class="faq-item">
+                    <div class="faq-question">¿Cuándo y cómo pago?</div>
+                    <div class="faq-answer">El pago se realiza <strong>directamente al abordar el ómnibus</strong>. No hay pagos online ni cargos por adelantado: reservas desde la app y pagas al subir.</div>
+                </div>
+                <div class="faq-item">
+                    <div class="faq-question">¿Necesito crear una cuenta?</div>
+                    <div class="faq-answer">Sí, solo necesitas registrarte con tus datos básicos para poder gestionar tus reservas y ver tu historial de viajes.</div>
+                </div>
+                <div class="faq-item">
+                    <div class="faq-question">¿Puedo cancelar o modificar mi reserva?</div>
+                    <div class="faq-answer">Sí, puedes cancelar o modificar tu reserva desde la app antes de la salida del ómnibus. Consulta las condiciones de cada ruta.</div>
+                </div>
+                <div class="faq-item">
+                    <div class="faq-question">¿Qué hago si el ómnibus se retrasa?</div>
+                    <div class="faq-answer">Te notificaremos por la app cualquier cambio de horario. También puedes consultar el estado de tu viaje en la sección "Mis reservas".</div>
+                </div>
+                <div class="faq-item">
+                    <div class="faq-question">¿En qué ciudades están disponibles?</div>
+                    <div class="faq-answer">Actualmente operamos en varias rutas nacionales y estamos en <strong>constante expansión</strong> sumando nuevas ciudades cada mes.</div>
+                </div>
+                <div class="faq-item">
+                    <div class="faq-question">¿La app funciona sin internet?</div>
+                    <div class="faq-answer">Puedes consultar tus reservas ya guardadas sin conexión. Para nuevas búsquedas y reservas necesitas estar conectado.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="aboutModal" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+        <div class="modal">
+            <div class="modal-header">
+                <div class="modal-title" id="aboutTitle">ℹ️ Acerca de nosotros</div>
+                <button class="modal-close" data-close="aboutModal" aria-label="Cerrar">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="about-content">
+                    <p><strong>Perdomos</strong> nació con una idea simple: que reservar un pasaje de ómnibus sea tan fácil como pedir un taxi por app.</p>
+                    <p>Somos una plataforma pensada para <strong>viajes nacionales en ómnibus</strong>, donde puedes consultar rutas, horarios y asegurar tu asiento desde tu celular — y pagar cómodamente <strong>al abordar</strong>, sin complicaciones.</p>
+                    <p>Estamos en <strong>constante expansión</strong>, sumando nuevas rutas y ciudades para que cada vez más personas viajen de forma simple, segura y sin filas.</p>
+                </div>
+
+                <div class="about-values">
+                    <div class="about-value">
+                        <div class="value-icon">🎯</div>
+                        <div class="value-text">
+                            <strong>Simple</strong>
+                            <span>Reservar en pocos pasos, sin trámites engorrosos.</span>
+                        </div>
+                    </div>
+                    <div class="about-value">
+                        <div class="value-icon">🔒</div>
+                        <div class="value-text">
+                            <strong>Confiable</strong>
+                            <span>Tu reserva asegurada y tu asiento garantizado.</span>
+                        </div>
+                    </div>
+                    <div class="about-value">
+                        <div class="value-icon">🤝</div>
+                        <div class="value-text">
+                            <strong>Cercano</strong>
+                            <span>Pago al abordar, como toda la vida, pero digital.</span>
+                        </div>
+                    </div>
+                    <div class="about-value">
+                        <div class="value-icon">🚀</div>
+                        <div class="value-text">
+                            <strong>En expansión</strong>
+                            <span>Nuevas rutas y ciudades cada mes.</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="about-cta">
+                    <p>🚌 Gracias por viajar con nosotros</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const PWA_URL = 'https://viajesperdomos.onrender.com/';
+
+        document.getElementById('openBtn').href = PWA_URL;
+
+        let deferredPrompt = null;
+        const installBanner = document.getElementById('installBanner');
+        const installBtn = document.getElementById('installBtn');
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            installBanner.classList.add('show');
+        });
+
+        installBtn.addEventListener('click', async () => {
+            if (!deferredPrompt) return;
+            deferredPrompt.prompt();
+            const { outcome } = await deferredPrompt.userChoice;
+            console.log('Instalación:', outcome);
+            deferredPrompt = null;
+            installBanner.classList.remove('show');
+        });
+
+        window.addEventListener('appinstalled', () => {
+            installBanner.classList.remove('show');
+        });
+
+        if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone) {
+            document.getElementById('openBtn').innerHTML = '<span class="btn-icon">🚀</span> Abrir la app';
+        }
+
+        const openModal = (id) => {
+            const modal = document.getElementById(id);
+            modal.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        };
+
+        const closeModal = (id) => {
+            const modal = document.getElementById(id);
+            modal.classList.remove('active');
+            document.body.style.overflow = '';
+        };
+
+        document.getElementById('openFaq').addEventListener('click', () => openModal('faqModal'));
+        document.getElementById('openAbout').addEventListener('click', () => openModal('aboutModal'));
+
+        document.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => closeModal(btn.dataset.close));
+        });
+
+        document.querySelectorAll('.modal-overlay').forEach(overlay => {
+            overlay.addEventListener('click', (e) => {
+                if (e.target === overlay) closeModal(overlay.id);
+            });
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                document.querySelectorAll('.modal-overlay.active').forEach(m => closeModal(m.id));
+                closeLightbox();
+            }
+        });
+
+        const carousel = document.getElementById('carousel');
+        const prevBtn = document.getElementById('carouselPrev');
+        const nextBtn = document.getElementById('carouselNext');
+        const dotsContainer = document.getElementById('carouselDots');
+        const screenshots = carousel.querySelectorAll('.screenshot');
+
+        screenshots.forEach((_, i) => {
+            const dot = document.createElement('button');
+            dot.className = 'dot' + (i === 0 ? ' active' : '');
+            dot.setAttribute('aria-label', `Ir al screenshot ${i + 1}`);
+            dot.dataset.index = i;
+            dot.addEventListener('click', () => scrollToScreenshot(i));
+            dotsContainer.appendChild(dot);
+        });
+
+        const dots = dotsContainer.querySelectorAll('.dot');
+
+        const scrollToScreenshot = (index) => {
+            if (index < 0 || index >= screenshots.length) return;
+            const target = screenshots[index];
+            const offsetLeft = target.offsetLeft - (carousel.clientWidth - target.clientWidth) / 2;
+            carousel.scrollTo({ left: offsetLeft, behavior: 'smooth' });
+        };
+
+        const getActiveIndex = () => {
+            const center = carousel.scrollLeft + carousel.clientWidth / 2;
+            let closest = 0;
+            let minDist = Infinity;
+            screenshots.forEach((s, i) => {
+                const sCenter = s.offsetLeft + s.offsetWidth / 2;
+                const dist = Math.abs(sCenter - center);
+                if (dist < minDist) {
+                    minDist = dist;
+                    closest = i;
+                }
+            });
+            return closest;
+        };
+
+        const updateDots = () => {
+            const activeIndex = getActiveIndex();
+            dots.forEach((dot, i) => {
+                dot.classList.toggle('active', i === activeIndex);
+            });
+            prevBtn.disabled = carousel.scrollLeft <= 5;
+            nextBtn.disabled = carousel.scrollLeft >= carousel.scrollWidth - carousel.clientWidth - 5;
+        };
+
+        let scrollTimeout;
+        carousel.addEventListener('scroll', () => {
+            clearTimeout(scrollTimeout);
+            scrollTimeout = setTimeout(updateDots, 80);
+        });
+
+        prevBtn.addEventListener('click', () => scrollToScreenshot(getActiveIndex() - 1));
+        nextBtn.addEventListener('click', () => scrollToScreenshot(getActiveIndex() + 1));
+
+        updateDots();
+
+        const lightbox = document.getElementById('lightbox');
+        const lightboxImg = document.getElementById('lightboxImg');
+        const lightboxClose = document.getElementById('lightboxClose');
+
+        const openLightbox = (src, alt) => {
+            lightboxImg.src = src;
+            lightboxImg.alt = alt || 'Screenshot ampliado';
+            lightbox.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        };
+
+        const closeLightbox = () => {
+            lightbox.classList.remove('active');
+            document.body.style.overflow = '';
+        };
+
+        screenshots.forEach((s) => {
+            s.addEventListener('click', () => {
+                const img = s.querySelector('img');
+                if (img && img.style.display !== 'none' && img.complete && img.naturalWidth > 0) {
+                    openLightbox(img.src, img.alt);
+                }
+            });
+        });
+
+        lightboxClose.addEventListener('click', closeLightbox);
+        lightbox.addEventListener('click', (e) => {
+            if (e.target === lightbox) closeLightbox();
+        });
+    </script>
+</body>
+</html>
