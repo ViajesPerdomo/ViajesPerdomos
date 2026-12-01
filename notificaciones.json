@@ -50,5 +50,16 @@
     "fecha": "2026-12-01T17:20:30.224Z",
     "leida": false,
     "informada": false
+  },
+  {
+    "tipo": "reserva_afectada",
+    "mensaje": "Reserva VP-16USRM rechazada por el administrador. Motivo: Se rompió la guagua",
+    "cliente": "Kendry",
+    "email": "kendrymartinezdelgado@gmail.com",
+    "codigoReserva": "VP-16USRM",
+    "id": "1796145706665",
+    "fecha": "2026-12-01T17:21:46.665Z",
+    "leida": false,
+    "informada": false
   }
 ]
