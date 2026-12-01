@@ -554,7 +554,6 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Error');
 
-        // NUNCA guardar password en localStorage
         USER = {
           id: data.usuario.id,
           nombre: data.usuario.nombre,
@@ -635,7 +634,6 @@
         renderGuaguas();
       } catch (error) {
         $('#trips-grid').innerHTML = '<p class="empty-msg" style="color:red;">Error al cargar las guaguas.</p>';
-        // Fallback offline
         try {
           const cache = localStorage.getItem('vp_guaguas_cache');
           if (cache) {
@@ -647,7 +645,6 @@
           }
         } catch {}
       }
-      // Guardar caché para offline
       try {
         if (GUAGUAS_AGRUPADAS.length > 0) {
           localStorage.setItem('vp_guaguas_cache', JSON.stringify(GUAGUAS_AGRUPADAS));
@@ -743,7 +740,7 @@
     });
 
     // ==========================================
-    // RENDER DE VIAJES
+    // RENDER DE VIAJES (Lógica Combinada 1 + 2)
     // ==========================================
     function renderGuaguas() {
       const grid = $('#trips-grid');
@@ -756,9 +753,11 @@
 
       let lista = GUAGUAS_PLANAS.slice();
 
+      // 1. Filtros por Origen y Destino
       if (origenSel) lista = lista.filter(v => v.origen === origenSel);
       if (destinoSel) lista = lista.filter(v => v.destino === destinoSel);
 
+      // 2. Filtros por Modo de Búsqueda (Fecha)
       if (searchMode === 'especifica' && fechaUnica) {
         lista = lista.filter(v => v.fecha === fechaUnica);
       } else if (searchMode === 'rango') {
@@ -770,7 +769,7 @@
         if (fechaHasta) lista = lista.filter(v => v.fecha <= fechaHasta);
       }
 
-      // Chips de tiempo (fechas LOCALES)
+      // 3. Filtros por Chips (Hoy, Mañana, Semana)
       const hoy = hoyLocal();
       const mananaDate = new Date();
       mananaDate.setDate(mananaDate.getDate() + 1);
@@ -783,6 +782,33 @@
       if (chipActivo === 'manana') lista = lista.filter(v => v.fecha === manana);
       if (chipActivo === 'semana') lista = lista.filter(v => v.fecha >= hoy && v.fecha <= enUnaSemana);
 
+      // =========================================================
+      // LÓGICA COMBINADA: 
+      // Si NO estamos filtrando por fechas (estamos en 'todas' o 'especifica' sin fecha),
+      // agrupamos por placa y mostramos SOLO la fecha más próxima.
+      // =========================================================
+      const isFiltrandoFechas = (searchMode === 'rango') || 
+                                (searchMode === 'especifica' && fechaUnica) || 
+                                (chipActivo !== 'all');
+
+      if (!isFiltrandoFechas) {
+        const agrupados = new Map();
+        lista.sort((a, b) => a.fecha.localeCompare(b.fecha));
+
+        for (const viaje of lista) {
+          if (!agrupados.has(viaje.placa)) {
+            agrupados.set(viaje.placa, viaje);
+          }
+        }
+        lista = Array.from(agrupados.values());
+      }
+
+      // Ordenar el resultado final
+      lista.sort((a, b) => {
+        if (a.fecha !== b.fecha) return a.fecha.localeCompare(b.fecha);
+        return (a.salida || '').localeCompare(b.salida || '');
+      });
+
       if (lista.length === 0) {
         grid.innerHTML = '<p class="empty-msg">No hay viajes disponibles con estos filtros.</p>';
         return;
@@ -794,6 +820,14 @@
           : 'background: linear-gradient(135deg, #0f766e, #115e59)';
         const agotado = v.asientosDisp <= 0;
         const idUnico = `${escapeHtml(v.placa)}__${v.fecha}`;
+
+        let avisoMasFechas = '';
+        if (!isFiltrandoFechas) {
+           const fechasDeEstaGuagua = GUAGUAS_PLANAS.filter(g => g.placa === v.placa && g.fecha > v.fecha && g.asientosDisp > 0);
+           if (fechasDeEstaGuagua.length > 0) {
+               avisoMasFechas = `<p style="font-size:0.75rem; color:var(--muted); margin-top:0.5rem; text-align:center;">Hay más salidas disponibles. Usa el buscador de fechas.</p>`;
+           }
+        }
 
         return `
         <article class="trip-card">
@@ -813,11 +847,11 @@
                 ${agotado ? 'Agotado' : 'Reservar'}
               </button>
             </div>
+            ${avisoMasFechas}
           </div>
         </article>`;
       }).join('');
 
-      // Listeners (sin onclick inline → más seguro)
       grid.querySelectorAll('.btn-reserve').forEach(btn => {
         btn.addEventListener('click', () => {
           const [placa, fecha] = btn.dataset.id.split('__');
@@ -923,7 +957,6 @@
           return;
         }
 
-        // Asegurar que las guaguas estén cargadas para mostrar ruta
         if (GUAGUAS_AGRUPADAS.length === 0) {
           await cargarGuaguas();
         }
