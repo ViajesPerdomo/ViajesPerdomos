@@ -1,1 +1,22 @@
-[]
+[
+  {
+    "id": "A1",
+    "placa": "A1",
+    "origen": "La Habana",
+    "destino": "Puerto Padre",
+    "precio": 20000,
+    "moneda": "CUP",
+    "salida": "15:00",
+    "duracion": 8,
+    "asientos": 45,
+    "estado": "funcionamiento",
+    "motivoTaller": "",
+    "imagen": "",
+    "fechas": [
+      {
+        "fecha": "2026-12-03",
+        "asientosDisp": 45
+      }
+    ]
+  }
+]
