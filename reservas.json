@@ -28,7 +28,8 @@
     "codigo": "VP-16USRM",
     "total": 20000,
     "moneda": "CUP",
-    "estado": "pendiente",
-    "createdAt": "2026-12-01T17:20:27.582Z"
+    "estado": "rechazada",
+    "createdAt": "2026-12-01T17:20:27.582Z",
+    "motivoCancelacion": "Se rompió la guagua"
   }
 ]
