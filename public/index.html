@@ -1086,14 +1086,26 @@
       } catch {
         mostrarToast('No se pudo enviar la valoración', 'error');
       }
-    });
-
-    // ==========================================
-    // SERVICE WORKER (offline)
+        // ==========================================
+    // SERVICE WORKER (offline y auto-actualización)
     // ==========================================
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js').catch(err => {
+        navigator.serviceWorker.register('/sw.js').then(reg => {
+          // Detectar si hay una nueva versión del Service Worker instalada
+          reg.onupdatefound = () => {
+            const installingWorker = reg.installing;
+            installingWorker.onstatechange = () => {
+              if (installingWorker.state === 'installed') {
+                if (navigator.serviceWorker.controller) {
+                  // Hay una nueva versión disponible, recargar la página automáticamente
+                  console.log('Nueva versión disponible. Recargando...');
+                  window.location.reload();
+                }
+              }
+            };
+          };
+        }).catch(err => {
           console.warn('SW no registrado:', err);
         });
       });
