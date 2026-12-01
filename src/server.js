@@ -84,18 +84,29 @@ async function guardarJSON(nombreArchivo, contenidoJSON, shaExistente = null) {
 }
 
 // ==========================================
+// ==========================================
 // DESCARGA DE APK (desde la raíz del proyecto)
 // ==========================================
-// Cambia el nombre si tu archivo se llama distinto (ej: 'app-release.apk')
-const APK_FILENAME = 'app.apk';
-const APK_PATH = path.join(__dirname, APK_FILENAME);
+import fs from 'fs';
+
+// __dirname está en /src, el APK está en la raíz, así que subimos un nivel
+const APK_PATH = path.join(__dirname, '..', 'app.apk');
 
 app.get('/descargar-apk', (req, res) => {
+  // Verificamos si el archivo existe antes de intentar descargarlo
+  if (!fs.existsSync(APK_PATH)) {
+    console.error('❌ APK no encontrado en:', APK_PATH);
+    return res.status(404).json({ error: 'APK no disponible. Contacta al administrador.' });
+  }
+  
+  console.log('📦 Sirviendo APK desde:', APK_PATH);
+  
+  // res.download fuerza la descarga con el nombre "Perdomos.apk"
   res.download(APK_PATH, 'Perdomos.apk', (err) => {
     if (err) {
       console.error('❌ Error al descargar APK:', err.message);
       if (!res.headersSent) {
-        res.status(404).json({ error: 'APK no disponible. Contacta al administrador.' });
+        res.status(500).json({ error: 'Error al descargar el APK.' });
       }
     }
   });
