@@ -1,9 +1,12 @@
-// Service Worker mínimo: cache-first para shell, network-first para API con fallback a cache
-const CACHE_NAME = 'vp-cache-v1';
-const SHELL = ['/', '/index.html', '/manifest.webmanifest'];
+
+const CACHE_NAME = 'vp-cache-v2';
+const SHELL = ['/', '/index.html', '/admin.html', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(SHELL)).catch(() => {}));
+  e.waitUntil(
+    caches.open(CACHE_NAME).then(c => c.addAll(SHELL)).catch(() => {})
+  );
+  // Forzar a que el nuevo Service Worker tome el control inmediatamente
   self.skipWaiting();
 });
 
@@ -22,8 +25,9 @@ self.addEventListener('fetch', (e) => {
   // No cachear peticiones que no sean GET
   if (e.request.method !== 'GET') return;
 
-  // Para /api/guaguas: network-first con fallback a cache
-  if (url.pathname === '/api/guaguas') {
+  // ESTRATEGIA NETWORK FIRST para las APIs (reservas, guaguas, usuarios, etc)
+  // Esto asegura que siempre intentes buscar los datos más frescos primero.
+  if (url.pathname.startsWith('/api/')) {
     e.respondWith(
       fetch(e.request).then(res => {
         const clone = res.clone();
@@ -34,14 +38,30 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Para otras rutas: cache-first
-  e.respondWith(
-    caches.match(e.request).then(cached => cached || fetch(e.request).then(res => {
-      if (res.ok && url.origin === location.origin) {
+  // ESTRATEGIA NETWORK FIRST para el HTML (index.html, admin.html)
+  // Así siempre descargas la versión más reciente si hay internet.
+  if (url.pathname === '/' || url.pathname.endsWith('.html')) {
+    e.respondWith(
+      fetch(e.request).then(res => {
         const clone = res.clone();
         caches.open(CACHE_NAME).then(c => c.put(e.request, clone)).catch(() => {});
-      }
-      return res;
-    }).catch(() => cached))
+        return res;
+      }).catch(() => caches.match(e.request))
+    );
+    return;
+  }
+
+  // ESTRATEGIA CACHE FIRST para imágenes, css, etc.
+  e.respondWith(
+    caches.match(e.request).then(cached => {
+      if (cached) return cached;
+      return fetch(e.request).then(res => {
+        if (res.ok && url.origin === location.origin) {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then(c => c.put(e.request, clone)).catch(() => {});
+        }
+        return res;
+      }).catch(() => cached);
+    })
   );
 });
