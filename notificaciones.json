@@ -30,5 +30,14 @@
     "fecha": "2026-11-12T17:48:27.135Z",
     "leida": true,
     "informada": true
+  },
+  {
+    "tipo": "info",
+    "mensaje": "Reserva VP-3O8FG8 marcada como confirmada.",
+    "cliente": "Kendry",
+    "id": "1796145547957",
+    "fecha": "2026-12-01T17:19:07.957Z",
+    "leida": false,
+    "informada": false
   }
 ]
