@@ -1,4 +1,3 @@
-
 const CACHE_NAME = 'vp-cache-v2';
 const SHELL = ['/', '/index.html', '/admin.html', '/manifest.webmanifest'];
 
@@ -26,7 +25,7 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
 
   // ESTRATEGIA NETWORK FIRST para las APIs (reservas, guaguas, usuarios, etc)
-  // Esto asegura que siempre intentes buscar los datos más frescos primero.
+  // Busca siempre los datos más frescos primero. Si falla la red, usa la caché.
   if (url.pathname.startsWith('/api/')) {
     e.respondWith(
       fetch(e.request).then(res => {
@@ -39,7 +38,7 @@ self.addEventListener('fetch', (e) => {
   }
 
   // ESTRATEGIA NETWORK FIRST para el HTML (index.html, admin.html)
-  // Así siempre descargas la versión más reciente si hay internet.
+  // Así siempre descargas la versión más reciente del servidor si hay internet.
   if (url.pathname === '/' || url.pathname.endsWith('.html')) {
     e.respondWith(
       fetch(e.request).then(res => {
@@ -51,7 +50,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // ESTRATEGIA CACHE FIRST para imágenes, css, etc.
+  // ESTRATEGIA CACHE FIRST para imágenes, iconos, etc.
   e.respondWith(
     caches.match(e.request).then(cached => {
       if (cached) return cached;
