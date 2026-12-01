@@ -84,6 +84,24 @@ async function guardarJSON(nombreArchivo, contenidoJSON, shaExistente = null) {
 }
 
 // ==========================================
+// DESCARGA DE APK (desde la raíz del proyecto)
+// ==========================================
+// Cambia el nombre si tu archivo se llama distinto (ej: 'app-release.apk')
+const APK_FILENAME = 'app.apk';
+const APK_PATH = path.join(__dirname, APK_FILENAME);
+
+app.get('/descargar-apk', (req, res) => {
+  res.download(APK_PATH, 'Perdomos.apk', (err) => {
+    if (err) {
+      console.error('❌ Error al descargar APK:', err.message);
+      if (!res.headersSent) {
+        res.status(404).json({ error: 'APK no disponible. Contacta al administrador.' });
+      }
+    }
+  });
+});
+
+// ==========================================
 // MIGRACIÓN DEL MODELO DE GUAGUAS
 // ==========================================
 function migrarGuaguasSiNecesario(lista) {
