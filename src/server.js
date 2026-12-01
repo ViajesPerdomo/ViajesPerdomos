@@ -71,7 +71,6 @@ async function guardarJSON(nombreArchivo, contenidoJSON, shaExistente = null) {
   const res = await githubApi(`${nombreArchivo}.json`, { method: 'PUT', body: JSON.stringify(body) });
   if (!res.ok) throw new Error('Error guardando en GitHub');
 
-  // Optimización: usar el sha que devuelve GitHub para no re-leer el archivo
   try {
     const data = await res.json();
     if (data?.content?.sha) {
@@ -86,57 +85,39 @@ async function guardarJSON(nombreArchivo, contenidoJSON, shaExistente = null) {
 
 // ==========================================
 // MIGRACIÓN DEL MODELO DE GUAGUAS
-// De: [{ id, placa, fecha, asientosDisp, ... }, ...]
-// A : [{ id, placa, ..., fechas: [{ fecha, asientosDisp }, ...] }, ...]
 // ==========================================
 function migrarGuaguasSiNecesario(lista) {
   if (!Array.isArray(lista) || lista.length === 0) return { lista, migrado: false };
-
-  // Si TODAS las filas ya tienen fechas[], no hay nada que hacer
   const todasNuevas = lista.every(f => Array.isArray(f.fechas));
   if (todasNuevas) return { lista, migrado: false };
 
   const mapa = new Map();
-
   for (const fila of lista) {
     const placa = fila.placa || fila.id;
     if (!placa) continue;
 
     if (!mapa.has(placa)) {
       mapa.set(placa, {
-        id: placa,
-        placa,
-        origen: fila.origen || '',
-        destino: fila.destino || '',
-        precio: fila.precio || 0,
-        moneda: fila.moneda || 'CUP',
-        salida: fila.salida || '',
-        duracion: fila.duracion || 0,
-        asientos: fila.asientos || 0,
-        estado: fila.estado || 'funcionamiento',
-        motivoTaller: fila.motivoTaller || '',
-        imagen: fila.imagen || '',
+        id: placa, placa,
+        origen: fila.origen || '', destino: fila.destino || '',
+        precio: fila.precio || 0, moneda: fila.moneda || 'CUP',
+        salida: fila.salida || '', duracion: fila.duracion || 0,
+        asientos: fila.asientos || 0, estado: fila.estado || 'funcionamiento',
+        motivoTaller: fila.motivoTaller || '', imagen: fila.imagen || '',
         fechas: []
       });
     }
 
     const g = mapa.get(placa);
-
-    // Caso mixto: fila ya tiene fechas[]
     if (Array.isArray(fila.fechas)) {
       for (const f of fila.fechas) {
         if (!g.fechas.find(x => x.fecha === f.fecha)) {
           g.fechas.push({ fecha: f.fecha, asientosDisp: f.asientosDisp ?? 0 });
         }
       }
-    }
-    // Caso plano: fila tiene fecha individual
-    else if (fila.fecha) {
+    } else if (fila.fecha) {
       if (!g.fechas.find(x => x.fecha === fila.fecha)) {
-        g.fechas.push({
-          fecha: fila.fecha,
-          asientosDisp: fila.asientosDisp ?? fila.asientos ?? 0
-        });
+        g.fechas.push({ fecha: fila.fecha, asientosDisp: fila.asientosDisp ?? fila.asientos ?? 0 });
       }
     }
   }
@@ -152,7 +133,6 @@ function migrarGuaguasSiNecesario(lista) {
 async function inicializarDatos() {
   try {
     console.log('🔄 Iniciando comprobación de datos...');
-
     if (!await leerJSON('guaguas'))          await guardarJSON('guaguas', []);
     if (!await leerJSON('reservas'))         await guardarJSON('reservas', []);
     if (!await leerJSON('usuarios'))         await guardarJSON('usuarios', []);
@@ -172,7 +152,6 @@ async function inicializarDatos() {
       });
     }
 
-    // ===== MIGRACIÓN AUTOMÁTICA DE GUAGUAS =====
     const guaguasActual = await leerJSON('guaguas', true);
     if (guaguasActual && Array.isArray(guaguasActual.data)) {
       const { lista, migrado } = migrarGuaguasSiNecesario(guaguasActual.data);
@@ -182,7 +161,6 @@ async function inicializarDatos() {
         console.log('✅ Migración de guaguas completada.');
       }
     }
-
     console.log('🎉 Inicialización completada.');
   } catch (error) {
     console.error('⚠️ Error crítico inicializando datos:', error.message);
@@ -350,11 +328,7 @@ app.delete('/api/choferes/:id', async (req, res) => {
 
 // ==========================================
 // ENDPOINTS: GUAGUAS
-// Modelo interno: [{ id, placa, ..., fechas: [{ fecha, asientosDisp }] }]
 // ==========================================
-
-// GET: devuelve el array agrupado (nuevo modelo). Si por algún motivo hay
-// filas planas en disco, se migran en memoria para la respuesta.
 app.get('/api/guaguas', async (req, res) => {
   try {
     const data = await leerJSON('guaguas');
@@ -367,13 +341,10 @@ app.get('/api/guaguas', async (req, res) => {
   }
 });
 
-// POST: recibe formato plano { id, placa, ..., fecha, asientosDisp } y hace
-// upsert: si la guagua no existe, la crea; si existe, le agrega/actualiza la fecha.
 app.post('/api/guaguas', async (req, res) => {
   try {
     const actual = await leerJSON('guaguas', true);
     const sha = actual ? actual.sha : null;
-
     let lista = actual ? actual.data : [];
     const { lista: migrada } = migrarGuaguasSiNecesario(lista);
     lista = migrada;
@@ -381,37 +352,25 @@ app.post('/api/guaguas', async (req, res) => {
     const body = req.body || {};
     const placa = (body.placa || body.id || '').toString().trim();
     if (!placa) return res.status(400).json({ error: 'Falta la placa' });
-
     const fecha = body.fecha;
     if (!fecha) return res.status(400).json({ error: 'Falta la fecha' });
 
-    // Buscar guagua existente por placa
     let guagua = lista.find(g => g.placa === placa || g.id === placa);
-
     const asientosTotales = body.asientos != null ? Number(body.asientos) : null;
     const asientosDispBody = body.asientosDisp != null ? Number(body.asientosDisp) : null;
     const asientosDispFinal = asientosDispBody != null ? asientosDispBody : (asientosTotales ?? 0);
 
     if (!guagua) {
-      // CREAR guagua nueva
       guagua = {
-        id: placa,
-        placa,
-        origen: body.origen || '',
-        destino: body.destino || '',
-        precio: Number(body.precio) || 0,
-        moneda: body.moneda || 'CUP',
-        salida: body.salida || '',
-        duracion: Number(body.duracion) || 0,
-        asientos: Number(body.asientos) || 0,
-        estado: body.estado || 'funcionamiento',
-        motivoTaller: body.motivoTaller || '',
-        imagen: body.imagen || '',
+        id: placa, placa, origen: body.origen || '', destino: body.destino || '',
+        precio: Number(body.precio) || 0, moneda: body.moneda || 'CUP',
+        salida: body.salida || '', duracion: Number(body.duracion) || 0,
+        asientos: Number(body.asientos) || 0, estado: body.estado || 'funcionamiento',
+        motivoTaller: body.motivoTaller || '', imagen: body.imagen || '',
         fechas: [{ fecha, asientosDisp: asientosDispFinal }]
       };
       lista.push(guagua);
     } else {
-      // ACTUALIZAR campos comunes (solo los enviados)
       if (body.origen != null)       guagua.origen = body.origen;
       if (body.destino != null)      guagua.destino = body.destino;
       if (body.precio != null)       guagua.precio = Number(body.precio);
@@ -423,7 +382,6 @@ app.post('/api/guaguas', async (req, res) => {
       if (body.motivoTaller != null) guagua.motivoTaller = body.motivoTaller;
       if (body.imagen != null)       guagua.imagen = body.imagen;
 
-      // UPSERT de la fecha
       const idx = guagua.fechas.findIndex(f => f.fecha === fecha);
       if (idx === -1) {
         guagua.fechas.push({ fecha, asientosDisp: asientosDispFinal });
@@ -441,7 +399,6 @@ app.post('/api/guaguas', async (req, res) => {
   }
 });
 
-// PUT: actualiza solo los campos comunes de una guagua (NO fechas)
 app.put('/api/guaguas/:placa', async (req, res) => {
   try {
     const actual = await leerJSON('guaguas', true);
@@ -466,12 +423,10 @@ app.put('/api/guaguas/:placa', async (req, res) => {
   }
 });
 
-// PUT /cambiar-placa (compatibilidad)
 app.put('/api/guaguas/:placa/cambiar-placa', async (req, res) => {
   try {
     const { nuevaPlaca } = req.body;
     if (!nuevaPlaca) return res.status(400).json({ error: 'Falta la nueva placa' });
-
     const actual = await leerJSON('guaguas', true);
     const sha = actual ? actual.sha : null;
     let lista = actual ? actual.data : [];
@@ -495,7 +450,6 @@ app.put('/api/guaguas/:placa/cambiar-placa', async (req, res) => {
   }
 });
 
-// DELETE: elimina la guagua COMPLETA (todas sus fechas)
 app.delete('/api/guaguas/:placa', async (req, res) => {
   try {
     const actual = await leerJSON('guaguas', true);
@@ -513,7 +467,6 @@ app.delete('/api/guaguas/:placa', async (req, res) => {
   }
 });
 
-// DELETE opcional: elimina SOLO una fecha concreta de una guagua
 app.delete('/api/guaguas/:placa/:fecha', async (req, res) => {
   try {
     const actual = await leerJSON('guaguas', true);
@@ -536,7 +489,7 @@ app.delete('/api/guaguas/:placa/:fecha', async (req, res) => {
 });
 
 // ==========================================
-// ENDPOINTS: RESERVAS
+// ENDPOINTS: RESERVAS (CON NOTIFICACIÓN AUTOMÁTICA)
 // ==========================================
 app.get('/api/reservas', async (req, res) => {
   try {
@@ -587,6 +540,23 @@ app.post('/api/reservas', async (req, res) => {
 
     await guardarJSON('reservas', reservas, reservasData?.sha);
     await guardarJSON('guaguas', guaguas, guaguasData.sha);
+
+    // ✅ CREAR NOTIFICACIÓN AUTOMÁTICA PARA EL ADMIN
+    const notifsData = await leerJSON('notificaciones', true);
+    const notifs = notifsData ? notifsData.data : [];
+    notifs.push({
+      id: Date.now().toString() + '_notif',
+      tipo: 'nueva_reserva',
+      mensaje: `🚌 Nueva reserva: ${nuevaReserva.nombre} reservó ${cantidad} asiento(s) para el viaje ${guagua.origen} → ${guagua.destino} (${fechaViaje}).`,
+      cliente: nuevaReserva.nombre,
+      email: nuevaReserva.email,
+      codigoReserva: nuevaReserva.codigo,
+      fecha: new Date().toISOString(),
+      leida: false,
+      informada: false
+    });
+    await guardarJSON('notificaciones', notifs, notifsData?.sha);
+
     res.status(201).json(nuevaReserva);
   } catch (error) {
     console.error('POST /api/reservas', error);
@@ -598,7 +568,6 @@ app.put('/api/reservas/:id', async (req, res) => {
   try {
     const reservasData = await leerJSON('reservas', true);
     if (!reservasData) return res.status(500).json({ error: 'Error leyendo reservas' });
-
     const reservas = reservasData.data;
     const index = reservas.findIndex(r => r.id === req.params.id);
     if (index === -1) return res.status(404).json({ error: 'No encontrada' });
@@ -606,7 +575,6 @@ app.put('/api/reservas/:id', async (req, res) => {
     const estadoAnterior = reservas[index].estado;
     const estadoNuevo = req.body.estado;
 
-    // Restaurar asientos si pasa de "activo" a "cancelada"
     if (estadoNuevo === 'cancelada' && estadoAnterior !== 'cancelada') {
       const guaguasData = await leerJSON('guaguas', true);
       if (guaguasData) {
@@ -635,11 +603,9 @@ app.delete('/api/reservas/:id', async (req, res) => {
   try {
     const reservasData = await leerJSON('reservas', true);
     if (!reservasData) return res.status(500).json({ error: 'Error leyendo reservas' });
-
     const reservas = reservasData.data;
     const reserva = reservas.find(r => r.id === req.params.id);
 
-    // Si la reserva estaba activa, devolver asientos antes de borrar
     if (reserva && ['pendiente', 'confirmada'].includes(reserva.estado)) {
       const guaguasData = await leerJSON('guaguas', true);
       if (guaguasData) {
@@ -736,7 +702,7 @@ app.delete('/api/notificaciones/:id', async (req, res) => {
 });
 
 // ==========================================
-// ENDPOINTS: VALORACIONES
+// ENDPOINTS: VALORACIONES Y CONFIG
 // ==========================================
 app.get('/api/valoraciones', async (req, res) => {
   const data = await leerJSON('valoraciones');
@@ -751,9 +717,6 @@ app.post('/api/valoraciones', async (req, res) => {
   res.status(201).json(nueva);
 });
 
-// ==========================================
-// ENDPOINTS: CREDENCIALES
-// ==========================================
 app.get('/api/credenciales', async (req, res) => {
   const data = await leerJSON('credenciales');
   res.json(data ? data.data : []);
@@ -782,9 +745,6 @@ app.delete('/api/credenciales/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
-// ==========================================
-// ENDPOINTS: CONFIG
-// ==========================================
 app.get('/api/config', async (req, res) => {
   const data = await leerJSON('config');
   res.json(data ? data.data : {});
