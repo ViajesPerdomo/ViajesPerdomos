@@ -361,24 +361,28 @@ function renderNotificaciones() {
 
   cont.innerHTML = listaOrdenada.map(n => {
     const esCritica = n.tipo === 'alerta_critica';
+    const esNuevaReserva = n.tipo === 'nueva_reserva';
     const noLeida = !n.leida;
+    
     let clientesHtml = '';
-    if (n.tipo === 'reserva_afectada' && n.cliente) {
+    if ((n.tipo === 'reserva_afectada' || esNuevaReserva) && n.cliente) {
       clientesHtml = `
         <div class="cliente-afectado">
-          <span>${escapeHtml(n.cliente)} (${escapeHtml(n.email)}) - Reserva ${escapeHtml(n.codigoReserva)}</span>
+          <span>${escapeHtml(n.cliente)} ${n.email ? `(${escapeHtml(n.email)})` : ''} ${n.codigoReserva ? `- Código: ${escapeHtml(n.codigoReserva)}` : ''}</span>
           <button class="btn-secondary" style="padding: 0.2rem 0.5rem; font-size: 0.7rem;" onclick="marcarInformado('${n.id}')">${n.informada ? '✅ Informado' : 'Marcar Informado'}</button>
         </div>`;
     }
+    
     return `
     <div class="item-card notif-card ${noLeida ? 'no-leida' : ''} ${esCritica ? 'critica' : ''}">
       <div class="item-header">
-        <div class="item-title">${esCritica ? '🚨 Alerta Crítica' : '🔔 Notificación'}</div>
+        <div class="item-title">${esCritica ? '🚨 Alerta Crítica' : esNuevaReserva ? '🎫 Nueva Reserva' : '🔔 Notificación'}</div>
         <span class="estado ${noLeida ? 'pendiente' : 'confirmada'}">${noLeida ? 'No Leída' : 'Leída'}</span>
       </div>
       <p style="margin: 0.5rem 0; font-size: 0.9rem;">${escapeHtml(n.mensaje)}</p>
       ${clientesHtml}
       <div class="notif-actions">
+        ${esNuevaReserva ? `<button class="btn-primary" style="padding: 0.3rem 0.8rem; font-size: 0.8rem;" onclick="document.querySelector('[data-view=\\'reservas\\']').click()">Ir a Reservas</button>` : ''}
         ${noLeida ? `<button class="btn-secondary" onclick="marcarLeida('${n.id}')">Marcar como leída</button>` : ''}
       </div>
     </div>`;
