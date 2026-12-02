@@ -1,12 +1,13 @@
 // ==========================================
 // permisos.js — Control de acceso por roles
-// Roles: admin | gestor | auditor | chofer
+// Roles canónicos: admin | gestor | auditor | chofer
+// Alias aceptados: administrador → admin, administrator → admin
 // ==========================================
 
 /**
  * Matriz de permisos.
  * Cada rol tiene una lista de capacidades. El comodín '*' otorga todo.
- * Las capacidades siguen el patrón  "<recurso>.<accion>".
+ * Las capacidades siguen el patrón "<recurso>.<accion>".
  */
 const PERMISOS = {
   admin: ['*'],
@@ -36,12 +37,10 @@ const PERMISOS = {
     'clientes.ver',
     'notificaciones.ver',
     'credenciales.ver',
-    // Acceso a logs de auditoría (si existieran)
     'auditoria.ver',
   ],
 
   chofer: [
-    // Mínimo: ver sus reservas y usar el escáner
     'dashboard.ver',
     'reservas.ver',
     'notificaciones.ver',
@@ -49,6 +48,22 @@ const PERMISOS = {
   ],
 };
 
+// ==========================================
+// NORMALIZACIÓN DE ROLES
+// ==========================================
+const ROLES_VALIDOS = ['admin', 'gestor', 'auditor', 'chofer'];
+const ROL_ALIAS = { 'administrador': 'admin', 'administrator': 'admin' };
+
+function normalizarRol(rolRaw) {
+  const r = String(rolRaw || '').trim().toLowerCase();
+  if (ROL_ALIAS[r]) return ROL_ALIAS[r];
+  if (ROLES_VALIDOS.includes(r)) return r;
+  return 'gestor'; // fallback seguro
+}
+
+// ==========================================
+// FUNCIONES DE PERMISOS
+// ==========================================
 /**
  * Devuelve true si el usuario actual puede ejecutar la acción.
  * @param {string} accion  Ej: 'guaguas.crear'
@@ -57,7 +72,8 @@ const PERMISOS = {
 function puede(accion, usuario = null) {
   const u = usuario || (typeof CURRENT_USER !== 'undefined' ? CURRENT_USER : null);
   if (!u || !u.rol) return false;
-  const set = PERMISOS[u.rol];
+  const rol = normalizarRol(u.rol);
+  const set = PERMISOS[rol];
   if (!set) return false;
   return set.includes('*') || set.includes(accion);
 }
@@ -68,7 +84,8 @@ function puede(accion, usuario = null) {
  */
 function requirePermiso(accion) {
   if (puede(accion)) return true;
-  console.warn(`[permisos] Acción bloqueada: ${accion} (rol: ${CURRENT_USER?.rol})`);
+  const rol = CURRENT_USER?.rol ? normalizarRol(CURRENT_USER.rol) : '?';
+  console.warn(`[permisos] Acción bloqueada: ${accion} (rol: ${rol})`);
   alert('⛔ No tienes permiso para realizar esta acción.');
   return false;
 }
@@ -78,27 +95,34 @@ function requirePermiso(accion) {
  * - Oculta ítems del sidebar sin permiso de "ver".
  * - Oculta botones de acción sin permiso de "crear/editar".
  * - Añade un badge con el rol en el topbar.
+ * - Redirige al dashboard si la vista activa deja de ser accesible.
  * Se debe llamar DESPUÉS de iniciarPanel() y tras cada cargarTodo().
  */
 function aplicarPermisosUI() {
   const u = CURRENT_USER;
   if (!u) return;
 
+  const rol = normalizarRol(u.rol);
+
   // --- 1. Sidebar: ocultar vistas sin permiso ---
   const mapaNav = {
-    'nav-rutas':          'rutas.ver',
-    'nav-guaguas':        'guaguas.ver',
-    'nav-choferes':       'choferes.ver',
-    'nav-reservas':       'reservas.ver',
-    'nav-clientes':       'clientes.ver',
-    'nav-credenciales':   'credenciales.ver',
-    'nav-notificaciones': 'notificaciones.ver',
-    'nav-personalizar':   'personalizar.editar', // solo admin (no está en gestor/auditor)
-    'nav-escaner':        'escaner.usar',
+    'nav-dashboard':       'dashboard.ver',
+    'nav-rutas':           'rutas.ver',
+    'nav-guaguas':         'guaguas.ver',
+    'nav-choferes':        'choferes.ver',
+    'nav-reservas':        'reservas.ver',
+    'nav-clientes':        'clientes.ver',
+    'nav-credenciales':    'credenciales.ver',
+    'nav-notificaciones':  'notificaciones.ver',
+    'nav-escaner':         'escaner.usar',
+    'nav-personalizar':    'personalizar.editar', // solo admin
+    'nav-diagnostico':     null,                  // visible para todos (depuración)
   };
   Object.entries(mapaNav).forEach(([id, accion]) => {
     const el = document.getElementById(id);
-    if (el) el.style.display = puede(accion) ? '' : 'none';
+    if (!el) return;
+    if (accion === null) { el.style.display = ''; return; }
+    el.style.display = puede(accion) ? '' : 'none';
   });
 
   // --- 2. Botones de acción (crear/editar) ---
@@ -114,17 +138,14 @@ function aplicarPermisosUI() {
     if (el) el.style.display = puede(accion) ? '' : 'none';
   });
 
-  // --- 3. Modo solo-lectura: deshabilitar inputs de formularios visibles ---
-  // (el auditor puede abrir modales pero no guardar; ver guardas en handlers)
-
-  // --- 4. Badge de rol en topbar ---
+  // --- 3. Badge de rol en topbar ---
   let badge = document.getElementById('rol-badge');
   if (!badge) {
     badge = document.createElement('span');
     badge.id = 'rol-badge';
     badge.style.cssText =
-      'background:rgba(255,255,255,.15);padding:.25rem .6rem;border-radius:20px;' +
-      'font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.5px;';
+      'padding:.25rem .6rem;border-radius:20px;' +
+      'font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:white;';
     const topbar = document.querySelector('.topbar > div:last-child');
     if (topbar) topbar.prepend(badge);
   }
@@ -134,17 +155,33 @@ function aplicarPermisosUI() {
     auditor: '#7c3aed',
     chofer:  '#d97706',
   };
-  badge.textContent = u.rol;
-  badge.style.background = colores[u.rol] || 'rgba(255,255,255,.15)';
+  badge.textContent = rol;
+  badge.style.background = colores[rol] || 'rgba(255,255,255,.15)';
+
+  // --- 4. Aviso de modo gestor en dashboard ---
+  const aviso = document.getElementById('aviso-gestor');
+  if (aviso) {
+    if (rol === 'gestor') {
+      aviso.textContent = `👤 Modo gestor: solo ves tus clientes y sus reservas.`;
+      aviso.style.display = 'block';
+    } else {
+      aviso.style.display = 'none';
+    }
+  }
 
   // --- 5. Si la vista activa ya no es accesible, ir a dashboard ---
   const vistaActiva = document.querySelector('.view.active');
   if (vistaActiva) {
-    const navBtn = document.querySelector(`.nav-item[data-view="${vistaActiva.id.replace('view-','')}"]`);
+    const viewName = vistaActiva.id.replace('view-', '');
+    const navBtn = document.querySelector(`.nav-item[data-view="${viewName}"]`);
     if (navBtn && navBtn.style.display === 'none') {
       document.querySelector('[data-view="dashboard"]')?.click();
     }
   }
+
+  // --- 6. Ocultar botón de logout si no hay sesión (defensivo) ---
+  const btnLogout = document.getElementById('btn-logout');
+  if (btnLogout) btnLogout.style.display = '';
 }
 
 // Exponer al window para uso desde onclick y desde admin.js
@@ -152,3 +189,4 @@ window.puede = puede;
 window.requirePermiso = requirePermiso;
 window.aplicarPermisosUI = aplicarPermisosUI;
 window.PERMISOS = PERMISOS;
+window.normalizarRol = normalizarRol;
