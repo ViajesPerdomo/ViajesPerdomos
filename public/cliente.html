@@ -119,10 +119,18 @@
     .modal-header button { background: none; border: none; color: white; cursor: pointer; font-size: 1rem; }
     .modal-body { padding: 1rem; display: flex; flex-direction: column; gap: 1rem; }
     .btn-confirm { background: var(--success); color: white; border: none; padding: 1rem; border-radius: 8px; font-weight: bold; cursor: pointer; }
-    .toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%) translateY(100px); background: var(--success); color: white; padding: 0.8rem 1.5rem; border-radius: 8px; font-weight: 700; opacity: 0; transition: 0.3s; z-index: 10000; }
+    
+    /* TOAST ARREGLADO */
+    .toast { 
+      position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%) translateY(100px); 
+      background: var(--success); color: white; padding: 0.8rem 1.5rem; border-radius: 8px; 
+      font-weight: 700; opacity: 0; transition: transform 0.3s ease, opacity 0.3s ease; 
+      z-index: 10000; pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    }
     .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
-    .qr-modal-img { display: block; margin: 0 auto; width: 250px; height: 250px; }
+    .toast.error { background: var(--danger); }
 
+    .qr-modal-img { display: block; margin: 0 auto; width: 250px; height: 250px; }
     .empty-msg { grid-column: 1/-1; text-align: center; padding: 2rem; color: var(--muted); }
 
     @media (min-width: 768px) {
@@ -347,6 +355,7 @@
     </div>
   </div>
 
+  <!-- Toast arreglado -->
   <div class="toast" id="toast"></div>
 
   <script>
@@ -422,13 +431,13 @@
       return `${dias[fecha.getDay()]} ${String(d).padStart(2,'0')}/${String(m).padStart(2,'0')}/${y}`;
     }
 
+    // ARREGLO DEL TOAST
     function mostrarToast(mensaje, tipo = 'success') {
-      const toast = $('#toast');
+      const toast = document.getElementById('toast');
       if (!toast) return;
       toast.textContent = mensaje;
-      toast.style.background = tipo === 'success' ? 'var(--success)' : 'var(--danger)';
-      toast.classList.add('show');
-      setTimeout(() => toast.classList.remove('show'), 3000);
+      toast.className = tipo === 'error' ? 'toast show error' : 'toast show';
+      setTimeout(() => { toast.className = 'toast'; }, 3000);
     }
 
     async function refrescarDatos() {
@@ -473,7 +482,7 @@
         } else {
           gestores.forEach(g => {
             const opt = document.createElement('option');
-            opt.value = g.id; // ← ahora usamos el id
+            opt.value = g.id;
             opt.textContent = `${g.nombre} (${g.usuario})`;
             select.appendChild(opt);
           });
@@ -630,6 +639,7 @@
       $('#user-display').textContent = `Hola, ${USER.nombre}`;
       await cargarConfiguracionPWA();
       await cargarGuaguas();
+      inicializarPush(); // <-- AQUÍ SE LLAMA LA SUSCRIPCIÓN PUSH
     }
 
     async function cargarGuaguas() {
@@ -1009,12 +1019,7 @@
         });
         if (!res.ok) throw new Error('Error al guardar');
         const data = await res.json();
-        USER = {
-          id: data.id,
-          nombre: data.nombre,
-          email: data.email,
-          gestorId: data.gestorId || null
-        };
+        USER = { id: data.id, nombre: data.nombre, email: data.email, gestorId: data.gestorId || null };
         localStorage.setItem(USER_KEY, JSON.stringify(USER));
         $('#user-display').textContent = `Hola, ${USER.nombre}`;
         $('#perfil-password').value = '';
@@ -1041,6 +1046,51 @@
       }
     });
 
+    // ==========================================
+    // PUSH NOTIFICATIONS (CLIENTE)
+    // ==========================================
+    function urlBase64ToUint8Array(base64String) {
+      const padding = '='.repeat((4 - base64String.length % 4) % 4);
+      const base64 = (base64String + padding).replace(/\-/g, '+').replace(/_/g, '/');
+      const rawData = window.atob(base64);
+      const outputArray = new Uint8Array(rawData.length);
+      for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+      return outputArray;
+    }
+
+    async function inicializarPush() {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        console.warn('Push no soportado');
+        return;
+      }
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        let subscription = await reg.pushManager.getSubscription();
+
+        if (!subscription) {
+          const permiso = await Notification.requestPermission();
+          if (permiso !== 'granted') return;
+
+          const resKey = await fetch('/api/push/vapid-public-key');
+          const { publicKey } = await resKey.json();
+          if (!publicKey) return;
+
+          subscription = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(publicKey)
+          });
+        }
+
+        await apiFetch('/api/push/subscribe', {
+          method: 'POST',
+          body: JSON.stringify({ subscription })
+        });
+        console.log('✅ Push asegurado en cliente');
+      } catch (err) {
+        console.error('Error al suscribirse a Push:', err);
+      }
+    }
+
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js').then(reg => {
@@ -1049,7 +1099,6 @@
               const installingWorker = reg.installing;
               installingWorker.onstatechange = () => {
                 if (installingWorker.state === 'installed') {
-                  console.log('Nueva versión instalada. Recargando...');
                   window.location.reload();
                 }
               };
