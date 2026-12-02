@@ -36,6 +36,66 @@ function escapeHtml(str) {
 }
 
 // ==========================================
+// FILTRO POR GESTOR (NUEVO)
+// ==========================================
+/**
+ * ¿El usuario actual debe ver SOLO lo que él invitó?
+ * admin y auditor ven todo. gestor ve solo lo suyo. chofer no entra aquí.
+ */
+function esGestorRestringido() {
+  return !!(CURRENT_USER && CURRENT_USER.rol === 'gestor' && CURRENT_USER.usuario);
+}
+
+/**
+ * Devuelve los clientes (usuarios) visibles para el usuario actual.
+ * - admin/auditor: todos
+ * - gestor: solo los que tienen gestorCodigo === CURRENT_USER.usuario
+ */
+function clientesVisibles() {
+  if (!esGestorRestringido()) return USUARIOS;
+  const miUsuario = CURRENT_USER.usuario;
+  return USUARIOS.filter(u => u.gestorCodigo === miUsuario);
+}
+
+/**
+ * Devuelve las reservas visibles para el usuario actual.
+ * - admin/auditor: todas
+ * - gestor: solo las reservas cuyo gestorCodigo === CURRENT_USER.usuario
+ *   (campo que el cliente copia desde USER.gestorCodigo al reservar)
+ *   Fallback: si la reserva no tiene gestorCodigo, se intenta resolver
+ *   por el email contra los clientes visibles.
+ */
+function reservasVisibles() {
+  if (!esGestorRestringido()) return RESERVAS;
+  const miUsuario = CURRENT_USER.usuario;
+  const emailsVisibles = new Set(
+    clientesVisibles().map(u => (u.email || '').toLowerCase().trim())
+  );
+  return RESERVAS.filter(r => {
+    if (r.gestorCodigo) return r.gestorCodigo === miUsuario;
+    // Fallback para reservas antiguas sin gestorCodigo
+    return emailsVisibles.has((r.email || '').toLowerCase().trim());
+  });
+}
+
+/**
+ * ¿Puede el usuario actual gestionar (aceptar/rechazar/cancelar) esta reserva?
+ * admin: sí. gestor: solo si es de un cliente suyo.
+ */
+function puedeGestionarReserva(reserva) {
+  if (!CURRENT_USER) return false;
+  if (CURRENT_USER.rol === 'admin') return true;
+  if (CURRENT_USER.rol === 'gestor') {
+    if (reserva.gestorCodigo) return reserva.gestorCodigo === CURRENT_USER.usuario;
+    const emailsVisibles = new Set(
+      clientesVisibles().map(u => (u.email || '').toLowerCase().trim())
+    );
+    return emailsVisibles.has((reserva.email || '').toLowerCase().trim());
+  }
+  return false; // auditor/chofer no gestionan
+}
+
+// ==========================================
 // AGRUPACIÓN DE GUAGUAS
 // ==========================================
 function agruparGuaguas() {
@@ -84,8 +144,28 @@ function reproducirSonido() {
   osc.start(); osc.stop(audioCtx.currentTime + 0.5);
 }
 
+/**
+ * Notificaciones visibles para el gestor: solo las de sus clientes
+ * (nueva_reserva / reserva_afectada con email o codigoReserva de sus reservas).
+ * admin/auditor ven todas.
+ */
+function notificacionesVisibles() {
+  if (!esGestorRestringido()) return NOTIFICACIONES;
+  const misReservas = reservasVisibles();
+  const emails = new Set(misReservas.map(r => (r.email || '').toLowerCase().trim()));
+  const codigos = new Set(misReservas.map(r => r.codigo).filter(Boolean));
+  return NOTIFICACIONES.filter(n => {
+    if (n.tipo === 'alerta_critica') return false; // solo admin
+    if (n.email && emails.has(n.email.toLowerCase().trim())) return true;
+    if (n.codigoReserva && codigos.has(n.codigoReserva)) return true;
+    // Notificaciones genéricas sin cliente: no las ve el gestor
+    return false;
+  });
+}
+
 function chequearNotificaciones() {
-  const noLeidas = NOTIFICACIONES.filter(n => !n.leida);
+  const visibles = notificacionesVisibles();
+  const noLeidas = visibles.filter(n => !n.leida);
   const badge = $('#notif-badge');
   if (noLeidas.length > 0) {
     badge.textContent = noLeidas.length;
@@ -126,6 +206,8 @@ async function iniciarPanel() {
   pollingInterval = setInterval(async () => { if (!document.hidden) await cargarTodo(); }, 30000);
   if (notifPollingInterval) clearInterval(notifPollingInterval);
   notifPollingInterval = setInterval(chequearNotificaciones, 15000);
+  // Aplicar visibilidad por rol (permisos.js)
+  if (typeof aplicarPermisosUI === 'function') aplicarPermisosUI();
 }
 
 $('#btn-logout').addEventListener('click', () => {
@@ -188,13 +270,25 @@ async function cargarTodo() {
   renderDashboard(); renderRutas(); renderGuaguas(); renderChoferes();
   renderReservas(); renderClientes(); renderCredenciales(); renderNotificaciones();
   cargarConfigPWA(); chequearNotificaciones();
+  if (typeof aplicarPermisosUI === 'function') aplicarPermisosUI();
 }
 
 function renderDashboard() {
   const activas = GUAGUAS_AGRUPADAS.filter(g => g.estado === 'funcionamiento').length;
-  const pendientes = RESERVAS.filter(r => r.estado === 'pendiente').length;
+  const pendientes = reservasVisibles().filter(r => r.estado === 'pendiente').length;
   $('#stat-guaguas').textContent = activas;
   $('#stat-reservas').textContent = pendientes;
+
+  // Aviso de alcance para gestor
+  const aviso = $('#aviso-gestor');
+  if (aviso) {
+    if (esGestorRestringido()) {
+      aviso.textContent = `👤 Modo gestor: solo ves tus clientes y sus reservas.`;
+      aviso.style.display = 'block';
+    } else {
+      aviso.style.display = 'none';
+    }
+  }
 }
 
 // ==========================================
@@ -212,6 +306,7 @@ function renderRutas() {
 }
 
 window.agregarOrigen = async () => {
+  if (typeof requirePermiso === 'function' && !requirePermiso('rutas.crear')) return;
   const val = $('#nuevo-origen-input').value.trim();
   if (!val) return;
   await fetch('/api/origenes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre: val }) });
@@ -219,6 +314,7 @@ window.agregarOrigen = async () => {
 };
 
 window.agregarDestino = async () => {
+  if (typeof requirePermiso === 'function' && !requirePermiso('rutas.crear')) return;
   const val = $('#nuevo-destino-input').value.trim();
   if (!val) return;
   await fetch('/api/destinos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre: val }) });
@@ -226,40 +322,56 @@ window.agregarDestino = async () => {
 };
 
 window.eliminarOrigen = async (nombre) => {
+  if (typeof requirePermiso === 'function' && !requirePermiso('rutas.eliminar')) return;
   if (confirm(`¿Eliminar el origen "${nombre}"?`)) {
     await fetch(`/api/origenes/${nombre}`, { method: 'DELETE' }); cargarTodo();
   }
 };
 
 window.eliminarDestino = async (nombre) => {
+  if (typeof requirePermiso === 'function' && !requirePermiso('rutas.eliminar')) return;
   if (confirm(`¿Eliminar el destino "${nombre}"?`)) {
     await fetch(`/api/destinos/${nombre}`, { method: 'DELETE' }); cargarTodo();
   }
 };
 
 // ==========================================
-// RESERVAS (GESTIÓN DE ESTADOS)
+// RESERVAS (GESTIÓN DE ESTADOS) — FILTRADO POR GESTOR
 // ==========================================
 function renderReservas() {
   const fecha = $('#filtro-fecha-reserva').value;
-  let lista = RESERVAS;
+  // ✅ Solo reservas visibles según rol
+  let lista = reservasVisibles();
   if (fecha) lista = lista.filter(r => r.fechaViaje === fecha);
 
   lista.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 
-  $('#lista-reservas').innerHTML = lista.map(r => {
+  const contenedor = $('#lista-reservas');
+
+  // Aviso de alcance
+  const avisoGestor = esGestorRestringido()
+    ? `<p style="background:#ecfeff;border:1px solid #a5f3fc;color:#155e75;padding:0.6rem;border-radius:8px;margin-bottom:1rem;font-size:0.85rem;">
+         👤 Estás viendo solo las reservas de <strong>tus clientes invitados</strong>.
+       </p>`
+    : '';
+
+  contenedor.innerHTML = avisoGestor + (lista.map(r => {
     const g = GUAGUAS_AGRUPADAS.find(x => x.placa === r.guaguaId);
-    
+
+    // ✅ Solo mostrar botones si puede gestionar ESTA reserva
+    const gestionable = puedeGestionarReserva(r);
     let botonesAccion = '';
-    if (r.estado === 'pendiente') {
-      botonesAccion = `
-        <button class="btn-primary" style="background:var(--success); flex:1;" onclick="cambiarEstadoReserva('${r.id}', 'confirmada')">✅ Aceptar</button>
-        <button class="btn-danger" style="flex:1;" onclick="abrirMotivo('${r.id}', 'rechazada')">❌ Rechazar</button>
-      `;
-    } else if (r.estado === 'confirmada') {
-      botonesAccion = `
-        <button class="btn-danger" style="flex:1;" onclick="abrirMotivo('${r.id}', 'cancelada_admin')">🚫 Cancelar Reserva</button>
-      `;
+    if (gestionable) {
+      if (r.estado === 'pendiente') {
+        botonesAccion = `
+          <button class="btn-primary" style="background:var(--success); flex:1;" onclick="cambiarEstadoReserva('${r.id}', 'confirmada')">✅ Aceptar</button>
+          <button class="btn-danger" style="flex:1;" onclick="abrirMotivo('${r.id}', 'rechazada')">❌ Rechazar</button>
+        `;
+      } else if (r.estado === 'confirmada') {
+        botonesAccion = `
+          <button class="btn-danger" style="flex:1;" onclick="abrirMotivo('${r.id}', 'cancelada_admin')">🚫 Cancelar Reserva</button>
+        `;
+      }
     }
 
     let motivoHtml = '';
@@ -282,15 +394,21 @@ function renderReservas() {
       ${motivoHtml}
       <div class="item-actions">
         ${botonesAccion}
-        <button class="btn-secondary" style="flex:0.5;" onclick="eliminarReserva('${r.id}')">🗑️</button>
+        ${gestionable ? `<button class="btn-secondary" style="flex:0.5;" onclick="eliminarReserva('${r.id}')">🗑️</button>` : ''}
       </div>
     </div>`;
-  }).join('') || '<p>No hay reservas registradas.</p>';
+  }).join('') || '<p>No hay reservas registradas.</p>');
 }
 
 window.cambiarEstadoReserva = async (id, nuevoEstado) => {
+  if (typeof requirePermiso === 'function' && !requirePermiso('reservas.gestionar')) return;
   const reserva = RESERVAS.find(r => r.id === id);
   if (!reserva) return;
+  // ✅ Guarda extra: no gestionar reservas ajenas
+  if (!puedeGestionarReserva(reserva)) {
+    alert('⛔ Esta reserva no pertenece a tus clientes.');
+    return;
+  }
   if (!confirm(`¿Estás seguro de cambiar el estado a "${nuevoEstado}"?`)) return;
 
   try {
@@ -307,6 +425,13 @@ window.cambiarEstadoReserva = async (id, nuevoEstado) => {
 };
 
 window.abrirMotivo = (id, accion) => {
+  if (typeof requirePermiso === 'function' && !requirePermiso('reservas.gestionar')) return;
+  const reserva = RESERVAS.find(r => r.id === id);
+  if (!reserva) return;
+  if (!puedeGestionarReserva(reserva)) {
+    alert('⛔ Esta reserva no pertenece a tus clientes.');
+    return;
+  }
   $('#motivo-reserva-id').value = id;
   $('#motivo-accion').value = accion;
   $('#modal-motivo-titulo').textContent = accion === 'rechazada' ? 'Rechazar Reserva' : 'Cancelar Reserva';
@@ -315,6 +440,7 @@ window.abrirMotivo = (id, accion) => {
 };
 
 window.confirmarCambioEstadoConMotivo = async () => {
+  if (typeof requirePermiso === 'function' && !requirePermiso('reservas.gestionar')) return;
   const id = $('#motivo-reserva-id').value;
   const accion = $('#motivo-accion').value;
   const motivo = $('#motivo-texto').value.trim();
@@ -323,6 +449,10 @@ window.confirmarCambioEstadoConMotivo = async () => {
 
   const reserva = RESERVAS.find(r => r.id === id);
   if (!reserva) return;
+  if (!puedeGestionarReserva(reserva)) {
+    alert('⛔ Esta reserva no pertenece a tus clientes.');
+    return;
+  }
 
   try {
     await fetch(`/api/reservas/${id}`, {
@@ -345,25 +475,33 @@ window.confirmarCambioEstadoConMotivo = async () => {
 };
 
 window.eliminarReserva = async (id) => {
+  if (typeof requirePermiso === 'function' && !requirePermiso('reservas.eliminar')) return;
+  const reserva = RESERVAS.find(r => r.id === id);
+  if (!reserva) return;
+  if (!puedeGestionarReserva(reserva)) {
+    alert('⛔ Esta reserva no pertenece a tus clientes.');
+    return;
+  }
   if (confirm('¿Eliminar esta reserva permanentemente?')) {
     await fetch(`/api/reservas/${id}`, { method: 'DELETE' }); cargarTodo();
   }
 };
 
 // ==========================================
-// NOTIFICACIONES
+// NOTIFICACIONES — FILTRADAS POR GESTOR
 // ==========================================
 function renderNotificaciones() {
   const cont = $('#lista-notificaciones');
-  if (NOTIFICACIONES.length === 0) { cont.innerHTML = '<p>No hay notificaciones.</p>'; return; }
+  const visibles = notificacionesVisibles();
+  if (visibles.length === 0) { cont.innerHTML = '<p>No hay notificaciones.</p>'; return; }
 
-  const listaOrdenada = [...NOTIFICACIONES].sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0));
+  const listaOrdenada = [...visibles].sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0));
 
   cont.innerHTML = listaOrdenada.map(n => {
     const esCritica = n.tipo === 'alerta_critica';
     const esNuevaReserva = n.tipo === 'nueva_reserva';
     const noLeida = !n.leida;
-    
+
     let clientesHtml = '';
     if ((n.tipo === 'reserva_afectada' || esNuevaReserva) && n.cliente) {
       clientesHtml = `
@@ -372,7 +510,7 @@ function renderNotificaciones() {
           <button class="btn-secondary" style="padding: 0.2rem 0.5rem; font-size: 0.7rem;" onclick="marcarInformado('${n.id}')">${n.informada ? '✅ Informado' : 'Marcar Informado'}</button>
         </div>`;
     }
-    
+
     return `
     <div class="item-card notif-card ${noLeida ? 'no-leida' : ''} ${esCritica ? 'critica' : ''}">
       <div class="item-header">
@@ -390,20 +528,131 @@ function renderNotificaciones() {
 }
 
 window.marcarLeida = async (id) => {
+  if (typeof requirePermiso === 'function' && !requirePermiso('notificaciones.marcar')) return;
   await fetch(`/api/notificaciones/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leida: true }) });
   cargarTodo();
 };
 
 window.marcarInformado = async (id) => {
+  if (typeof requirePermiso === 'function' && !requirePermiso('notificaciones.marcar')) return;
   await fetch(`/api/notificaciones/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ informada: true, leida: true }) });
   cargarTodo();
 };
 
 window.marcarTodasLeidas = async () => {
-  for (const n of NOTIFICACIONES.filter(x => !x.leida && x.tipo !== 'alerta_critica')) {
+  if (typeof requirePermiso === 'function' && !requirePermiso('notificaciones.marcar')) return;
+  const pendientes = notificacionesVisibles().filter(x => !x.leida && x.tipo !== 'alerta_critica');
+  for (const n of pendientes) {
     await fetch(`/api/notificaciones/${n.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leida: true }) });
   }
   cargarTodo();
+};
+
+// ==========================================
+// CLIENTES — FILTRADO POR GESTOR (NUEVO)
+// ==========================================
+function renderClientes() {
+  const cont = $('#lista-clientes');
+  if (!cont) return;
+
+  // ✅ Solo clientes visibles según rol
+  let lista = clientesVisibles().slice();
+
+  const busqueda = ($('#busqueda-cliente')?.value || '').toLowerCase().trim();
+  if (busqueda) {
+    lista = lista.filter(u =>
+      (u.nombre || '').toLowerCase().includes(busqueda) ||
+      (u.email || '').toLowerCase().includes(busqueda)
+    );
+  }
+
+  lista.sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
+
+  const avisoGestor = esGestorRestringido()
+    ? `<p style="background:#ecfeff;border:1px solid #a5f3fc;color:#155e75;padding:0.6rem;border-radius:8px;margin-bottom:1rem;font-size:0.85rem;">
+         👤 Estás viendo solo <strong>tus clientes invitados</strong>.
+       </p>`
+    : '';
+
+  if (lista.length === 0) {
+    cont.innerHTML = avisoGestor + '<p>No hay clientes registrados' + (esGestorRestringido() ? ' por ti' : '') + '.</p>';
+    return;
+  }
+
+  cont.innerHTML = avisoGestor + lista.map(u => {
+    const misReservasDeEste = reservasVisibles().filter(r => (r.email || '').toLowerCase().trim() === (u.email || '').toLowerCase().trim());
+    const numReservas = misReservasDeEste.length;
+    const totalGastado = misReservasDeEste
+      .filter(r => r.estado !== 'cancelada' && r.estado !== 'cancelada_admin')
+      .reduce((s, r) => s + Number(r.total || 0), 0);
+
+    const puedeEditar = !(typeof puede === 'function') || puede('clientes.editar');
+    const puedeEliminar = !(typeof puede === 'function') || puede('clientes.eliminar');
+
+    return `
+    <div class="item-card">
+      <div class="item-header">
+        <div class="item-title">👤 ${escapeHtml(u.nombre || 'Sin nombre')}</div>
+        <span class="estado confirmada">${escapeHtml(u.gestorCodigo || '—')}</span>
+      </div>
+      <div style="font-size:0.9rem; color:var(--muted);">
+        Email: ${escapeHtml(u.email || '—')}<br>
+        Reservas: ${numReservas} | Total gastado: ${totalGastado} CUP<br>
+        Invitado por: ${escapeHtml(u.gestorCodigo || '—')}
+      </div>
+      <div class="item-actions">
+        ${puedeEditar ? `<button class="btn-secondary" onclick="editarCliente('${escapeHtml(u.id)}')">✏️ Editar</button>` : ''}
+        ${puedeEliminar ? `<button class="btn-danger" onclick="eliminarCliente('${escapeHtml(u.id)}')">🗑️</button>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// Buscador de clientes (si existe el input)
+const inputBusquedaCliente = $('#busqueda-cliente');
+if (inputBusquedaCliente) inputBusquedaCliente.addEventListener('input', renderClientes);
+
+window.eliminarCliente = async (id) => {
+  if (typeof requirePermiso === 'function' && !requirePermiso('clientes.eliminar')) return;
+  // ✅ Guarda: un gestor solo puede eliminar clientes suyos
+  if (esGestorRestringido()) {
+    const cliente = USUARIOS.find(u => u.id === id);
+    if (!cliente || cliente.gestorCodigo !== CURRENT_USER.usuario) {
+      alert('⛔ Este cliente no fue invitado por ti.');
+      return;
+    }
+  }
+  if (confirm('¿Eliminar este cliente permanentemente?')) {
+    await fetch(`/api/usuarios/${id}`, { method: 'DELETE' });
+    cargarTodo();
+  }
+};
+
+window.editarCliente = (id) => {
+  if (typeof requirePermiso === 'function' && !requirePermiso('clientes.editar')) return;
+  // ✅ Guarda: un gestor solo puede editar clientes suyos
+  if (esGestorRestringido()) {
+    const cliente = USUARIOS.find(u => u.id === id);
+    if (!cliente || cliente.gestorCodigo !== CURRENT_USER.usuario) {
+      alert('⛔ Este cliente no fue invitado por ti.');
+      return;
+    }
+  }
+  // Abre el modal existente (si lo hay) — se mantiene compatibilidad
+  const modal = document.getElementById('modal-cliente');
+  if (modal) {
+    const cliente = USUARIOS.find(u => u.id === id);
+    if (cliente) {
+      const setVal = (sel, val) => { const el = $(sel); if (el) el.value = val ?? ''; };
+      setVal('#cliente-id', cliente.id);
+      setVal('#cliente-nombre', cliente.nombre);
+      setVal('#cliente-email', cliente.email);
+      setVal('#cliente-telefono', cliente.telefono);
+      modal.classList.add('open');
+    }
+  } else {
+    alert('Edición de cliente no disponible en esta vista.');
+  }
 };
 
 // ==========================================
@@ -503,19 +752,19 @@ function renderTarjetaGuagua(g, hayRango) {
     <div class="item-card ${claseColor}">
       ${imagen}
       <div class="item-header">
-        <div class="item-title">🚌 ${g.placa} (${g.estado})</div>
-        <div class="item-price">${g.precio} ${g.moneda}</div>
+        <div class="item-title">🚌 ${escapeHtml(g.placa)} (${escapeHtml(g.estado)})</div>
+        <div class="item-price">${g.precio} ${escapeHtml(g.moneda)}</div>
       </div>
       <div style="font-size:0.9rem; color:var(--muted);">
-        Ruta: ${g.origen || '?'} → ${g.destino || '?'}<br>
-        Salida: ${g.salida || '—'} | Dur: ${g.duracion}h | Asientos: ${g.asientos}<br>
+        Ruta: ${escapeHtml(g.origen || '?')} → ${escapeHtml(g.destino || '?')}<br>
+        Salida: ${escapeHtml(g.salida || '—')} | Dur: ${g.duracion}h | Asientos: ${g.asientos}<br>
         Chofer: ${choferAsignado ? escapeHtml(choferAsignado.nombre) : 'Sin asignar'}
         ${g.motivoTaller ? `<br>Motivo Taller: ${escapeHtml(g.motivoTaller)}` : ''}
       </div>
       ${fechasHTML}
       <div class="item-actions">
-        <button class="btn-secondary" onclick="editarGuagua('${g.placa}')">✏️ Editar</button>
-        <button class="btn-danger" onclick="eliminarGuagua('${g.placa}')">🗑️</button>
+        <button class="btn-secondary" onclick="editarGuagua('${escapeHtml(g.placa)}')">✏️ Editar</button>
+        <button class="btn-danger" onclick="eliminarGuagua('${escapeHtml(g.placa)}')">🗑️</button>
       </div>
     </div>`;
 }
@@ -530,17 +779,18 @@ window.limpiarFiltrosGuaguas = () => {
 };
 
 ['#filtro-estado-guagua','#filtro-chofer-guagua','#filtro-ruta-guagua','#filtro-fecha-desde-guagua','#filtro-fecha-hasta-guagua']
-  .forEach(sel => $(sel).addEventListener('change', renderGuaguas));
+  .forEach(sel => { const el = $(sel); if (el) el.addEventListener('change', renderGuaguas); });
 
 // MODAL GUAGUA
 $('#btn-nueva-guagua').addEventListener('click', () => {
+  if (typeof requirePermiso === 'function' && !requirePermiso('guaguas.crear')) return;
   $('#modal-titulo-guagua').textContent = 'Nueva Guagua';
   $('#g-aviso-edicion').style.display = 'none';
   $('#g-id').value = '';
   $('#g-placa').value = '';
   $('#g-placa').disabled = false;
-  $('#g-origen').innerHTML = '<option value="">-- Sin Origen --</option>' + ORIGENES.map(o => `<option>${o}</option>`).join('');
-  $('#g-destino').innerHTML = '<option value="">-- Sin Destino --</option>' + DESTINOS.map(d => `<option>${d}</option>`).join('');
+  $('#g-origen').innerHTML = '<option value="">-- Sin Origen --</option>' + ORIGENES.map(o => `<option>${escapeHtml(o)}</option>`).join('');
+  $('#g-destino').innerHTML = '<option value="">-- Sin Destino --</option>' + DESTINOS.map(d => `<option>${escapeHtml(d)}</option>`).join('');
   $('#g-precio').value = 1000; $('#g-moneda').value = 'CUP';
   $('#g-salida').value = '08:00'; $('#g-duracion').value = 2; $('#g-asientos').value = 40;
   $('#g-estado').value = 'funcionamiento'; $('#g-motivo-taller').value = '';
@@ -555,6 +805,7 @@ $('#btn-nueva-guagua').addEventListener('click', () => {
 });
 
 window.editarGuagua = (placa) => {
+  if (typeof requirePermiso === 'function' && !requirePermiso('guaguas.editar')) return;
   const g = GUAGUAS_AGRUPADAS.find(x => x.placa === placa);
   if (!g) return;
 
@@ -564,8 +815,8 @@ window.editarGuagua = (placa) => {
   $('#g-placa').value = g.placa;
   $('#g-placa').disabled = false;
 
-  $('#g-origen').innerHTML = '<option value="">-- Sin Origen --</option>' + ORIGENES.map(o => `<option ${g.origen === o ? 'selected' : ''}>${o}</option>`).join('');
-  $('#g-destino').innerHTML = '<option value="">-- Sin Destino --</option>' + DESTINOS.map(d => `<option ${g.destino === d ? 'selected' : ''}>${d}</option>`).join('');
+  $('#g-origen').innerHTML = '<option value="">-- Sin Origen --</option>' + ORIGENES.map(o => `<option ${g.origen === o ? 'selected' : ''}>${escapeHtml(o)}</option>`).join('');
+  $('#g-destino').innerHTML = '<option value="">-- Sin Destino --</option>' + DESTINOS.map(d => `<option ${g.destino === d ? 'selected' : ''}>${escapeHtml(d)}</option>`).join('');
 
   $('#g-precio').value = g.precio;
   $('#g-moneda').value = g.moneda;
@@ -593,17 +844,35 @@ window.editarGuagua = (placa) => {
 };
 
 function toggleMotivoTaller() {
-  $('#g-motivo-taller-div').style.display = $('#g-estado').value === 'taller' ? 'block' : 'none';
+  const div = $('#g-motivo-taller-div');
+  if (div) div.style.display = $('#g-estado').value === 'taller' ? 'block' : 'none';
 }
 function toggleTipoProgramacion() {
   const tipo = $('#g-tipo-programacion').value;
-  $('#programacion-unica').style.display = tipo === 'unico' ? 'block' : 'none';
-  $('#programacion-recurrente').style.display = tipo === 'recurrente' ? 'block' : 'none';
+  const u = $('#programacion-unica');
+  const r = $('#programacion-recurrente');
+  if (u) u.style.display = tipo === 'unico' ? 'block' : 'none';
+  if (r) r.style.display = tipo === 'recurrente' ? 'block' : 'none';
 }
 
+// Listener de estado para mostrar/ocultar motivo taller
+const selEstado = $('#g-estado');
+if (selEstado) selEstado.addEventListener('change', toggleMotivoTaller);
+const selTipoProg = $('#g-tipo-programacion');
+if (selTipoProg) selTipoProg.addEventListener('change', toggleTipoProgramacion);
+
+/**
+ * Guarda/actualiza una guagua.
+ * - Modelo agrupado: la guagua tiene fechas[].
+ * - Al editar, se hace PUT /api/guaguas/:placa con los campos base.
+ * - Para fechas, se hace POST /api/guaguas por cada fecha (el backend agrupa).
+ * - Si se cambió la placa, se llama primero a /cambiar-placa.
+ */
 async function guardarGuagua() {
+  if (typeof requirePermiso === 'function' && !requirePermiso($('#g-id').value ? 'guaguas.editar' : 'guaguas.crear')) return;
+
   const btnGuardar = document.querySelector('#modal-guagua .modal-footer .btn-primary');
-  if (btnGuardar.disabled) return;
+  if (btnGuardar && btnGuardar.disabled) return;
 
   const idOriginal = $('#g-id').value.trim();
   const placa = $('#g-placa').value.trim();
@@ -619,6 +888,7 @@ async function guardarGuagua() {
   const estado = $('#g-estado').value;
   const motivoTaller = $('#g-motivo-taller').value;
 
+  // --- 1. Calcular fechas a programar ---
   let fechasAProgramar = [];
   if ($('#g-tipo-programacion').value === 'unico') {
     const texto = $('#g-fechas-unicas').value.trim();
@@ -643,6 +913,7 @@ async function guardarGuagua() {
   fechasAProgramar = [...new Set(fechasAProgramar)].filter(f => /^\d{4}-\d{2}-\d{2}$/.test(f)).sort();
   if (fechasAProgramar.length === 0) return alert('Debes especificar al menos una fecha válida (YYYY-MM-DD)');
 
+  // --- 2. Detección de conflictos de horario (sobre modelo plano) ---
   if (salida && duracion > 0) {
     const [h, m] = salida.split(':').map(Number);
     const inicio = h * 60 + m;
@@ -664,159 +935,69 @@ async function guardarGuagua() {
     }
     if (conflictos.length > 0) {
       const detalle = conflictos.slice(0, 3).map(c => `• ${formatFecha(c.fecha)} — ${c.otra} (sale ${c.otraSalida})`).join('\n');
-      const msg = `⚠️ Conflictos de horario detectados:\n\n${detalle}${conflictos.length > 3 ? `\n... y ${conflictos.length - 3} más` : ''}\n\n¿Continuar de todos modos?`;
+      const msg = `⚠️ Conflictos de horario detectados:\n\n${detalle}${conflictos.length > 3 ? `\n... y ${conflictos.length - 3} más` : ''}\n\n¿Deseas continuar de todos modos?`;
       if (!confirm(msg)) return;
     }
   }
 
-  const pasajerosPorFecha = {};
-  if (idOriginal) {
-    RESERVAS.filter(r => r.guaguaId === idOriginal && ['pendiente','confirmada'].includes(r.estado))
-      .forEach(r => {
-        pasajerosPorFecha[r.fechaViaje] = (pasajerosPorFecha[r.fechaViaje] || 0) + Number(r.cantidad || 0);
+  // --- 3. Si cambió la placa, primero cambiar-placa ---
+  if (idOriginal && idOriginal !== placa) {
+    try {
+      const res = await fetch(`/api/guaguas/${encodeURIComponent(idOriginal)}/cambiar-placa`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nuevaPlaca: placa })
       });
-    for (const fecha of fechasAProgramar) {
-      const p = pasajerosPorFecha[fecha] || 0;
-      if (p > asientosNuevos) {
-        return alert(`❌ No puedes reducir asientos a ${asientosNuevos}. El ${formatFecha(fecha)} ya tiene ${p} pasajeros reservados.`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert('Error al cambiar la placa: ' + (err.error || res.status));
       }
-    }
+    } catch { return alert('Error de conexión al cambiar la placa'); }
   }
 
-  btnGuardar.disabled = true;
-  btnGuardar.textContent = 'Guardando...';
-
+  // --- 4. Guardar campos base + fechas (POST agrupa por placa) ---
   try {
+    if (btnGuardar) btnGuardar.disabled = true;
+
+    // 4a. Si es edición, PUT de campos base
     if (idOriginal) {
-      const guaguaActual = GUAGUAS_AGRUPADAS.find(g => g.placa === idOriginal);
-      const fechasViejas = guaguaActual ? guaguaActual.fechas.map(f => f.fecha) : [];
-      const fechasEliminadas = fechasViejas.filter(f => !fechasAProgramar.includes(f));
-
-      for (const fecha of fechasEliminadas) {
-        const reservasDeFecha = RESERVAS.filter(r =>
-          r.guaguaId === idOriginal && r.fechaViaje === fecha && ['pendiente','confirmada'].includes(r.estado)
-        );
-        for (const r of reservasDeFecha) {
-          await fetch(`/api/reservas/${r.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ estado: 'cancelada_admin' }) });
-          await fetch('/api/notificaciones', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-            tipo: 'reserva_afectada',
-            mensaje: `Reserva ${r.codigo} cancelada porque la fecha ${formatFecha(fecha)} fue eliminada de la guagua ${idOriginal}.`,
-            cliente: r.nombre, email: r.email, codigoReserva: r.codigo
-          }) });
-        }
-      }
-
-      if (idOriginal !== placa) {
-        for (const r of RESERVAS.filter(r => r.guaguaId === idOriginal)) {
-          await fetch(`/api/reservas/${r.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ guaguaId: placa }) });
-        }
-        for (const c of CHOFERES.filter(c => c.guaguaId === idOriginal)) {
-          await fetch(`/api/choferes/${c.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ guaguaId: placa }) });
-        }
-      }
-
-      await fetch(`/api/guaguas/${idOriginal}`, { method: 'DELETE' });
-
-      for (const fecha of fechasAProgramar) {
-        const pasajeros = pasajerosPorFecha[fecha] || 0;
-        const asientosDisp = Math.max(0, asientosNuevos - pasajeros);
-        await fetch('/api/guaguas', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            id: placa, placa, origen, destino, precio, moneda,
-            salida, duracion, asientos: asientosNuevos, asientosDisp,
-            estado, motivoTaller, imagen: fotoGuaguaBase64, fecha
-          })
-        });
-      }
-    } else {
-      for (const fecha of fechasAProgramar) {
-        await fetch('/api/guaguas', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            id: placa, placa, origen, destino, precio, moneda,
-            salida, duracion, asientos: asientosNuevos, asientosDisp: asientosNuevos,
-            estado, motivoTaller, imagen: fotoGuaguaBase64, fecha
-          })
-        });
-      }
+      await fetch(`/api/guaguas/${encodeURIComponent(placa)}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ origen, destino, precio, moneda, salida, duracion, asientos: asientosNuevos, estado, motivoTaller, imagen: fotoGuaguaBase64 || '' })
+      });
     }
 
-    document.getElementById('modal-guagua').classList.remove('open');
+    // 4b. POST por cada fecha (crea/actualiza la guagua y la fecha)
+    for (const fecha of fechasAProgramar) {
+      const body = {
+        placa, fecha, origen, destino, precio, moneda, salida, duracion,
+        asientos: asientosNuevos, estado, motivoTaller,
+        imagen: fotoGuaguaBase64 || '',
+        asientosDisp: asientosNuevos // al programar fecha nueva, disp = total
+      };
+      await fetch('/api/guaguas', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+    }
+
+    $('#modal-guagua').classList.remove('open');
     await cargarTodo();
-  } catch (err) {
-    alert('Error al guardar: ' + err.message);
+  } catch (e) {
+    alert('Error al guardar la guagua');
   } finally {
-    btnGuardar.disabled = false;
-    btnGuardar.textContent = 'Guardar';
+    if (btnGuardar) btnGuardar.disabled = false;
   }
 }
+
+window.guardarGuagua = guardarGuagua;
 
 window.eliminarGuagua = async (placa) => {
-  const guagua = GUAGUAS_AGRUPADAS.find(g => g.placa === placa);
-  if (!guagua) return;
-
-  const reservasActivas = RESERVAS.filter(r =>
-    r.guaguaId === placa && ['pendiente','confirmada'].includes(r.estado)
-  );
-
-  let msg = `¿Eliminar la guagua ${placa}?\nSe eliminarán ${guagua.fechas.length} fecha(s) programada(s).`;
-  if (reservasActivas.length > 0) msg += `\n\n⚠️ Tiene ${reservasActivas.length} reserva(s) activa(s). Se cancelarán y notificarán a los clientes.`;
-  msg += '\n\n¿Continuar?';
-  if (!confirm(msg)) return;
-  if (reservasActivas.length > 0 && !confirm('⚠️ ÚLTIMA ADVERTENCIA: Acción irreversible. ¿Confirmar?')) return;
-
+  if (typeof requirePermiso === 'function' && !requirePermiso('guaguas.eliminar')) return;
+  if (!confirm(`¿Eliminar la guagua ${placa} y todas sus fechas?`)) return;
   try {
-    for (const r of reservasActivas) {
-      await fetch(`/api/reservas/${r.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ estado: 'cancelada_admin' }) });
-      await fetch('/api/notificaciones', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-        tipo: 'reserva_afectada',
-        mensaje: `Reserva ${r.codigo} cancelada por eliminación de la guagua ${placa}.`,
-        cliente: r.nombre, email: r.email, codigoReserva: r.codigo
-      }) });
-    }
-    for (const c of CHOFERES.filter(c => c.guaguaId === placa)) {
-      await fetch(`/api/choferes/${c.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ guaguaId: '', rutaAsignada: '' }) });
-    }
-    await fetch(`/api/guaguas/${placa}`, { method: 'DELETE' });
-    await cargarTodo();
-  } catch (err) {
-    alert('Error al eliminar: ' + err.message);
-  }
-};
-
-// Fotos
-async function procesarImagen(file, maxW, maxH) {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let width = img.width, height = img.height;
-        if (width > maxW) { height = height * (maxW / width); width = maxW; }
-        if (height > maxH) { width = width * (maxH / height); height = maxH; }
-        canvas.width = width; canvas.height = height;
-        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.7));
-      };
-      img.src = e.target.result;
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-window.procesarFotoGuagua = async (input) => {
-  if (!input.files[0]) return;
-  fotoGuaguaBase64 = await procesarImagen(input.files[0], 600, 400);
-  $('#g-foto-preview').src = fotoGuaguaBase64;
-  $('#g-foto-preview').style.display = 'block';
-};
-
-window.procesarFotoChofer = async (input) => {
-  if (!input.files[0]) return;
-  fotoChoferBase64 = await procesarImagen(input.files[0], 300, 300);
-  $('#c-foto-preview').src = fotoChoferBase64;
+    await fetch(`/api/guaguas/${encodeURIComponent(placa)}`, { method: 'DELETE' });
+    cargarTodo();
+  } catch { alert('Error al eliminar'); }
 };
 
 // ==========================================
@@ -824,387 +1005,130 @@ window.procesarFotoChofer = async (input) => {
 // ==========================================
 function renderChoferes() {
   const cont = $('#lista-choferes');
+  if (!cont) return;
   if (CHOFERES.length === 0) { cont.innerHTML = '<p>No hay choferes registrados.</p>'; return; }
-
-  const hoyStr = hoyISO();
-  const ahora = new Date();
-  const minutosAhora = ahora.getHours() * 60 + ahora.getMinutes();
-
-  cont.innerHTML = CHOFERES.map(c => {
-    let estadoMostrar = c.estado;
-    if (c.guaguaId) {
-      const g = GUAGUAS_AGRUPADAS.find(x => x.placa === c.guaguaId);
-      if (g && g.salida && g.duracion) {
-        const hayHoy = g.fechas.some(f => f.fecha === hoyStr);
-        if (hayHoy) {
-          const [h, m] = g.salida.split(':').map(Number);
-          const inicio = h * 60 + m;
-          const finH = inicio + (g.duracion * 60);
-          if (minutosAhora >= inicio && minutosAhora <= finH) estadoMostrar = 'en_ruta';
-        }
-      }
-    }
-    const badgeClase = estadoMostrar === 'trabajando' ? 'confirmada' : estadoMostrar === 'en_ruta' ? 'completada' : 'cancelada';
-    return `
+  cont.innerHTML = CHOFERES.map(c => `
     <div class="item-card">
-      <img src="${c.foto || 'https://cdn-icons-png.flaticon.com/512/149/149071.png'}" class="chofer-foto" style="margin: 0 auto 0.5rem;" />
-      <div class="item-header" style="justify-content: center;"><div class="item-title">${escapeHtml(c.nombre)}</div></div>
-      <div style="font-size:0.9rem; text-align: center;">
-        Carnet: ${escapeHtml(c.carnet)}<br>Tel: ${escapeHtml(c.telefono)}<br>
-        Guagua: ${escapeHtml(c.guaguaId || 'Ninguna')}<br>
-        Ruta: ${escapeHtml(c.rutaAsignada || 'Ninguna')}<br>
-        <span class="estado ${badgeClase}">${estadoMostrar.toUpperCase()}</span>
+      <div class="item-header">
+        <div class="item-title">🧑‍✈️ ${escapeHtml(c.nombre || 'Sin nombre')}</div>
+        <span class="estado confirmada">${escapeHtml(c.guaguaId || 'Sin guagua')}</span>
+      </div>
+      <div style="font-size:0.9rem; color:var(--muted);">
+        Tel: ${escapeHtml(c.telefono || '—')} | CI: ${escapeHtml(c.ci || '—')}<br>
+        Licencia: ${escapeHtml(c.licencia || '—')}
       </div>
       <div class="item-actions">
-        <button class="btn-secondary" onclick="editarChofer('${c.id}')">✏️</button>
-        <button class="btn-danger" onclick="eliminarChofer('${c.id}')">🗑️</button>
+        <button class="btn-secondary" onclick="editarChofer('${escapeHtml(c.id)}')">✏️ Editar</button>
+        <button class="btn-danger" onclick="eliminarChofer('${escapeHtml(c.id)}')">🗑️</button>
       </div>
-    </div>`;
-  }).join('');
-}
-
-$('#btn-nuevo-chofer').addEventListener('click', () => {
-  $('#modal-titulo-chofer').textContent = 'Nuevo Chofer';
-  $('#c-id-chofer').value = '';
-  $('#c-nombre-chofer').value = '';
-  $('#c-carnet').value = ''; $('#c-telefono').value = '';
-  $('#c-foto-preview').src = 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
-  fotoChoferBase64 = null;
-  $('#c-tipo-asignacion').value = 'ninguna';
-  $('#asignacion-por-ruta').style.display = 'none';
-  $('#asignacion-por-guagua').style.display = 'none';
-  $('#c-estado').value = 'trabajando';
-  $('#modal-chofer').classList.add('open');
-});
-
-window.editarChofer = (id) => {
-  const c = CHOFERES.find(x => x.id === id); if (!c) return;
-  $('#modal-titulo-chofer').textContent = 'Editar Chofer';
-  $('#c-id-chofer').value = c.id;
-  $('#c-nombre-chofer').value = c.nombre;
-  $('#c-carnet').value = c.carnet;
-  $('#c-telefono').value = c.telefono;
-  $('#c-estado').value = c.estado;
-  if (c.foto) $('#c-foto-preview').src = c.foto;
-  fotoChoferBase64 = c.foto || null;
-
-  if (c.rutaAsignada) {
-    $('#c-tipo-asignacion').value = 'por_ruta';
-    toggleAsignacionChofer();
-    $('#c-select-ruta').value = c.rutaAsignada;
-    cargarGuaguasDeRuta();
-    $('#c-select-guagua-ruta').value = c.guaguaId || '';
-  } else if (c.guaguaId) {
-    $('#c-tipo-asignacion').value = 'por_guagua';
-    toggleAsignacionChofer();
-    $('#c-select-guagua').value = c.guaguaId;
-    cargarRutasDeGuagua();
-    $('#c-select-ruta-guagua').value = c.rutaAsignada || '';
-  } else {
-    $('#c-tipo-asignacion').value = 'ninguna';
-    toggleAsignacionChofer();
-  }
-  $('#modal-chofer').classList.add('open');
-};
-
-function toggleAsignacionChofer() {
-  const tipo = $('#c-tipo-asignacion').value;
-  $('#asignacion-por-ruta').style.display = tipo === 'por_ruta' ? 'block' : 'none';
-  $('#asignacion-por-guagua').style.display = tipo === 'por_guagua' ? 'block' : 'none';
-
-  if (tipo === 'por_ruta') {
-    const rutas = [...new Set(GUAGUAS_AGRUPADAS.filter(g => g.origen && g.destino).map(g => `${g.origen} → ${g.destino}`))];
-    $('#c-select-ruta').innerHTML = '<option value="">-- Seleccione Ruta --</option>' + rutas.map(r => `<option>${r}</option>`).join('');
-  }
-  if (tipo === 'por_guagua') {
-    const placas = GUAGUAS_AGRUPADAS.map(g => g.placa);
-    $('#c-select-guagua').innerHTML = '<option value="">-- Seleccione Guagua --</option>' + placas.map(p => `<option>${p}</option>`).join('');
-  }
-}
-
-window.cargarGuaguasDeRuta = () => {
-  const ruta = $('#c-select-ruta').value;
-  if (!ruta) return;
-  const [origen, destino] = ruta.split(' → ');
-  const filtradas = GUAGUAS_AGRUPADAS.filter(g => g.origen === origen && g.destino === destino);
-  $('#c-select-guagua-ruta').innerHTML = filtradas.map(g => `<option>${g.placa}</option>`).join('');
-};
-
-window.cargarRutasDeGuagua = () => {
-  const placa = $('#c-select-guagua').value;
-  if (!placa) return;
-  const g = GUAGUAS_AGRUPADAS.find(x => x.placa === placa);
-  $('#c-select-ruta-guagua').innerHTML = g && g.origen && g.destino
-    ? `<option>${g.origen} → ${g.destino}</option>` : '<option value="">-- Sin ruta --</option>';
-};
-
-async function guardarChofer() {
-  const id = $('#c-id-chofer').value;
-  const nombre = $('#c-nombre-chofer').value.trim();
-  if (!nombre) return alert('El nombre es obligatorio');
-
-  const tipo = $('#c-tipo-asignacion').value;
-  let guaguaId = '', rutaAsignada = '';
-  if (tipo === 'por_ruta') {
-    rutaAsignada = $('#c-select-ruta').value;
-    guaguaId = $('#c-select-guagua-ruta').value;
-  } else if (tipo === 'por_guagua') {
-    guaguaId = $('#c-select-guagua').value;
-    rutaAsignada = $('#c-select-ruta-guagua').value;
-  }
-
-  const data = {
-    nombre, carnet: $('#c-carnet').value, telefono: $('#c-telefono').value,
-    guaguaId, rutaAsignada, estado: $('#c-estado').value, foto: fotoChoferBase64
-  };
-
-  const method = id ? 'PUT' : 'POST';
-  const url = id ? `/api/choferes/${id}` : '/api/choferes';
-  await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
-  $('#modal-chofer').classList.remove('open');
-  cargarTodo();
+    </div>`).join('');
 }
 
 window.eliminarChofer = async (id) => {
+  if (typeof requirePermiso === 'function' && !requirePermiso('choferes.eliminar')) return;
   if (confirm('¿Eliminar este chofer?')) {
-    await fetch(`/api/choferes/${id}`, { method: 'DELETE' }); cargarTodo();
+    await fetch(`/api/choferes/${id}`, { method: 'DELETE' });
+    cargarTodo();
+  }
+};
+
+window.editarChofer = (id) => {
+  if (typeof requirePermiso === 'function' && !requirePermiso('choferes.editar')) return;
+  const modal = document.getElementById('modal-chofer');
+  const c = CHOFERES.find(x => x.id === id);
+  if (modal && c) {
+    const setVal = (sel, val) => { const el = $(sel); if (el) el.value = val ?? ''; };
+    setVal('#chofer-id', c.id);
+    setVal('#chofer-nombre', c.nombre);
+    setVal('#chofer-telefono', c.telefono);
+    setVal('#chofer-ci', c.ci);
+    setVal('#chofer-licencia', c.licencia);
+    setVal('#chofer-guagua', c.guaguaId);
+    modal.classList.add('open');
   }
 };
 
 // ==========================================
-// CLIENTES PWA
-// ==========================================
-function renderClientes() {
-  const cont = $('#lista-clientes');
-  if (USUARIOS.length === 0) { cont.innerHTML = '<p>No hay clientes registrados.</p>'; return; }
-  cont.innerHTML = USUARIOS.map(u => `
-    <div class="item-card">
-      <div class="item-header"><div class="item-title">${escapeHtml(u.nombre)}</div></div>
-      <div style="font-size:0.9rem; color:var(--muted);">
-        Email: <strong>${escapeHtml(u.email)}</strong><br>
-        Contraseña: ••••••••<br>
-        Gestor: ${escapeHtml(u.gestorCodigo || 'N/A')}
-      </div>
-      <div class="item-actions">
-        <button class="btn-secondary" onclick="editarCliente('${u.id}')">✏️ Editar</button>
-        <button class="btn-danger" onclick="eliminarCliente('${u.id}')">🗑️</button>
-      </div>
-    </div>`).join('');
-}
-
-$('#btn-nuevo-cliente').addEventListener('click', () => {
-  $('#modal-cliente-titulo').textContent = 'Crear Cliente';
-  $('#cli-id').value = ''; $('#cli-nombre').value = ''; $('#cli-email').value = ''; $('#cli-password').value = '';
-  const sel = $('#cli-gestor');
-  sel.innerHTML = '<option value="">-- Seleccione un gestor --</option>';
-  CREDENCIALES.filter(c => c.rol === 'gestor').forEach(g => {
-    sel.innerHTML += `<option value="${g.usuario}">${g.nombre} (${g.usuario})</option>`;
-  });
-  $('#modal-cliente').classList.add('open');
-});
-
-window.editarCliente = (id) => {
-  const u = USUARIOS.find(x => x.id === id); if (!u) return;
-  $('#modal-cliente-titulo').textContent = 'Editar Cliente';
-  $('#cli-id').value = u.id; $('#cli-nombre').value = u.nombre;
-  $('#cli-email').value = u.email; $('#cli-password').value = u.password || '';
-  const sel = $('#cli-gestor');
-  sel.innerHTML = '<option value="">-- Seleccione un gestor --</option>';
-  CREDENCIALES.filter(c => c.rol === 'gestor').forEach(g => {
-    sel.innerHTML += `<option value="${g.usuario}" ${u.gestorCodigo === g.usuario ? 'selected' : ''}>${g.nombre} (${g.usuario})</option>`;
-  });
-  $('#modal-cliente').classList.add('open');
-};
-
-async function guardarCliente() {
-  const id = $('#cli-id').value;
-  const data = {
-    nombre: $('#cli-nombre').value, email: $('#cli-email').value,
-    password: $('#cli-password').value, gestorCodigo: $('#cli-gestor').value
-  };
-  if (!data.nombre || !data.email || !data.password) return alert('Completa todos los campos');
-  const method = id ? 'PUT' : 'POST';
-  const url = id ? `/api/usuarios/${id}` : '/api/usuarios';
-  await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
-  $('#modal-cliente').classList.remove('open'); cargarTodo();
-}
-
-window.eliminarCliente = async (id) => {
-  if (confirm('¿Seguro que deseas eliminar este cliente?')) {
-    await fetch(`/api/usuarios/${id}`, { method: 'DELETE' }); cargarTodo();
-  }
-};
-
-// ==========================================
-// CREDENCIALES (STAFF)
+// CREDENCIALES (solo lectura para gestor)
 // ==========================================
 function renderCredenciales() {
   const cont = $('#lista-credenciales');
-  if (CREDENCIALES.length === 0) { cont.innerHTML = '<p>No hay staff registrado.</p>'; return; }
+  if (!cont) return;
+  if (CREDENCIALES.length === 0) { cont.innerHTML = '<p>No hay credenciales.</p>'; return; }
   cont.innerHTML = CREDENCIALES.map(c => `
     <div class="item-card">
-      <div class="item-header"><div class="item-title">${escapeHtml(c.nombre)}</div><span class="estado confirmada" style="background: var(--dark); color: white;">${escapeHtml(c.rol.toUpperCase())}</span></div>
-      <div style="font-size:0.9rem; color:var(--muted);">Usuario: <strong>${escapeHtml(c.usuario)}</strong><br>Contraseña: ••••••••</div>
-      <div class="item-actions">
-        <button class="btn-secondary" onclick="editarCredencial('${c.id}')">✏️ Editar</button>
-        <button class="btn-danger" onclick="eliminarCredencial('${c.id}')">🗑️</button>
+      <div class="item-header">
+        <div class="item-title">🔑 ${escapeHtml(c.nombre || c.usuario)}</div>
+        <span class="estado confirmada">${escapeHtml(c.rol || '—')}</span>
+      </div>
+      <div style="font-size:0.9rem; color:var(--muted);">
+        Usuario: ${escapeHtml(c.usuario || '—')}
       </div>
     </div>`).join('');
 }
-
-$('#btn-nueva-credencial').addEventListener('click', () => {
-  $('#modal-credencial-titulo').textContent = 'Nuevo Staff';
-  $('#cr-id').value = ''; $('#cr-nombre').value = ''; $('#cr-usuario').value = '';
-  $('#cr-password').value = ''; $('#cr-rol').value = 'gestor';
-  $('#modal-credencial').classList.add('open');
-});
-
-window.editarCredencial = (id) => {
-  const c = CREDENCIALES.find(x => x.id === id); if (!c) return;
-  $('#modal-credencial-titulo').textContent = 'Editar Staff';
-  $('#cr-id').value = c.id; $('#cr-nombre').value = c.nombre;
-  $('#cr-usuario').value = c.usuario; $('#cr-password').value = c.password || '';
-  $('#cr-rol').value = c.rol;
-  $('#modal-credencial').classList.add('open');
-};
-
-async function guardarCredencial() {
-  const id = $('#cr-id').value;
-  const data = {
-    nombre: $('#cr-nombre').value, usuario: $('#cr-usuario').value,
-    password: $('#cr-password').value, rol: $('#cr-rol').value
-  };
-  if (!data.nombre || !data.usuario || !data.password) return alert('Completa todos los campos');
-  const method = id ? 'PUT' : 'POST';
-  const url = id ? `/api/credenciales/${id}` : '/api/credenciales';
-  await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
-  $('#modal-credencial').classList.remove('open'); cargarTodo();
-}
-
-window.eliminarCredencial = async (id) => {
-  if (confirm('¿Seguro que deseas eliminar este usuario?')) {
-    await fetch(`/api/credenciales/${id}`, { method: 'DELETE' }); cargarTodo();
-  }
-};
 
 // ==========================================
 // PERSONALIZAR PWA
 // ==========================================
 function cargarConfigPWA() {
-  $('#pwa-hero-titulo').value = PWA_CONFIG.heroTitulo || 'Viajes Perdomo';
-  $('#pwa-hero-subtitulo').value = PWA_CONFIG.heroSubtitulo || 'Tu viaje, nuestra pasión';
+  if (!PWA_CONFIG) return;
+  const setVal = (sel, val) => { const el = $(sel); if (el) el.value = val ?? ''; };
+  setVal('#pwa-nombre', PWA_CONFIG.nombreApp);
+  setVal('#pwa-icono', PWA_CONFIG.icono);
+  setVal('#pwa-color', PWA_CONFIG.color);
+  setVal('#pwa-hero-titulo', PWA_CONFIG.heroTitulo);
+  setVal('#pwa-hero-subtitulo', PWA_CONFIG.heroSubtitulo);
 }
-
-$('#btn-guardar-pwa').addEventListener('click', async () => {
-  const nueva = {
-    ...PWA_CONFIG,
-    heroTitulo: $('#pwa-hero-titulo').value || 'Viajes Perdomo',
-    heroSubtitulo: $('#pwa-hero-subtitulo').value || ''
-  };
-  await fetch('/api/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(nueva) });
-  alert('Configuración guardada.');
-  PWA_CONFIG = nueva;
-});
 
 // ==========================================
 // ESCÁNER QR
 // ==========================================
 function iniciarEscaner() {
-  if (html5QrCode) { html5QrCode.stop().then(() => html5QrCode.clear()).catch(()=>{}); }
-  html5QrCode = new Html5Qrcode("qr-reader");
-  html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 250, height: 250 } },
-    (decodedText) => {
-      html5QrCode.stop().then(() => html5QrCode.clear()).catch(()=>{});
-      buscarReservaPorCodigo(decodedText.trim().toUpperCase());
-    }, () => {}
-  ).catch(() => { alert("Error al acceder a la cámara."); });
+  if (typeof requirePermiso === 'function' && !requirePermiso('escaner.usar')) return;
+  const cont = document.getElementById('qr-reader');
+  if (!cont) return;
+  if (!html5QrCode) {
+    html5QrCode = new Html5Qrcode('qr-reader');
+  }
+  html5QrCode.start(
+    { facingMode: 'environment' },
+    { fps: 10, qrbox: 250 },
+    (decodedText) => { onQrEscaneado(decodedText); },
+    () => {}
+  ).catch(err => console.warn('Error cámara:', err));
 }
 
-window.descargarReservasOffline = async () => {
-  try {
-    const res = await fetch('/api/reservas');
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
-    localStorage.setItem('reservas_offline', JSON.stringify(data));
-    alert(`✅ ${data.length} reservas guardadas para uso offline.`);
-  } catch {
-    alert('⚠️ No se pudieron descargar las reservas. Revisa tu conexión.');
+async function onQrEscaneado(codigo) {
+  if (html5QrCode) {
+    try { await html5QrCode.stop(); await html5QrCode.clear(); } catch {}
+    html5QrCode = null;
   }
-};
-
-async function buscarReservaPorCodigo(codigo) {
-  let lista = [];
-  try {
-    const res = await fetch('/api/reservas');
-    if (!res.ok) throw new Error('Error de red');
-    lista = await res.json();
-    RESERVAS = lista;
-    localStorage.setItem('reservas_offline', JSON.stringify(lista));
-  } catch {
-    lista = JSON.parse(localStorage.getItem('reservas_offline') || '[]');
+  const reserva = RESERVAS.find(r => r.codigo === codigo);
+  const cont = document.getElementById('qr-resultado');
+  if (!cont) return;
+  cont.style.display = 'block';
+  if (!reserva) {
+    cont.innerHTML = `<p style="color:var(--danger);">❌ Reserva no encontrada: ${escapeHtml(codigo)}</p>`;
+    return;
   }
-
-  const reserva = lista.find(r => r.codigo === codigo);
-  const resDiv = $('#qr-resultado');
-  resDiv.style.display = 'block';
-
-  if (reserva) {
-    reservaEscaneadaActual = reserva;
-    try { sessionStorage.setItem('reservaEscaneadaActual', JSON.stringify(reserva)); } catch {}
-    const g = GUAGUAS_AGRUPADAS.find(x => x.placa === reserva.guaguaId);
-    const rutaTexto = g ? `${g.origen} → ${g.destino}` : 'Ruta desconocida';
-
-    if (['cancelada','completada','cancelada_admin', 'rechazada'].includes(reserva.estado)) {
-      reproducirSonido();
-      resDiv.innerHTML = `<h3 style="color:var(--danger);">❌ RESERVA NO VÁLIDA (${reserva.estado})</h3><p>Cliente: ${escapeHtml(reserva.nombre)}</p>`;
-      setTimeout(iniciarEscaner, 3000);
-    } else {
-      reproducirSonido();
-      resDiv.innerHTML = `
-        <h3 style="color:var(--success);">✅ RESERVA VÁLIDA</h3>
-        <p><strong>Cliente:</strong> ${escapeHtml(reserva.nombre)}</p>
-        <p><strong>Ruta:</strong> ${escapeHtml(rutaTexto)}</p>
-        <p><strong>Fecha:</strong> ${formatFecha(reserva.fechaViaje)}</p>
-        <p><strong>Pasajeros:</strong> ${reserva.cantidad}</p>
-        <button class="btn-primary" style="margin-top: 1rem; width: 100%;" onclick="completarReserva()">✅ Marcar como Completada</button>`;
-    }
-  } else {
-    reproducirSonido();
-    resDiv.innerHTML = `<h3 style="color:var(--danger);">❌ QR INVÁLIDO</h3><p>No existe reserva con el código: ${escapeHtml(codigo)}</p>`;
-    setTimeout(iniciarEscaner, 3000);
+  if (!puedeGestionarReserva(reserva)) {
+    cont.innerHTML = `<p style="color:var(--danger);">⛔ Esta reserva no pertenece a tus clientes.</p>`;
+    return;
   }
+  cont.innerHTML = `
+    <div class="item-card">
+      <div class="item-header">
+        <div class="item-title">${escapeHtml(reserva.nombre)}</div>
+        <span class="estado ${reserva.estado}">${escapeHtml(reserva.estado)}</span>
+      </div>
+      <p>Código: ${escapeHtml(reserva.codigo)}</p>
+      <p>Fecha viaje: ${formatFecha(reserva.fechaViaje)} | Pasajeros: ${reserva.cantidad}</p>
+      <p>Email: ${escapeHtml(reserva.email)}</p>
+    </div>`;
+  reservaEscaneadaActual = reserva;
+  sessionStorage.setItem('reservaEscaneadaActual', JSON.stringify(reserva));
 }
 
-window.completarReserva = async () => {
-  if (!reservaEscaneadaActual) return;
-  try {
-    await fetch(`/api/reservas/${reservaEscaneadaActual.id}`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ estado: 'completada' })
-    });
-    alert('✅ Reserva Completada.');
-    $('#qr-resultado').style.display = 'none';
-    reservaEscaneadaActual = null;
-    sessionStorage.removeItem('reservaEscaneadaActual');
-    setTimeout(iniciarEscaner, 500);
-  } catch {
-    alert('⚠️ Sin conexión. No se pudo completar en el servidor.');
-  }
-};
-
-(function recuperarEscaneoPendiente() {
-  const raw = sessionStorage.getItem('reservaEscaneadaActual');
-  if (raw) { try { reservaEscaneadaActual = JSON.parse(raw); } catch {} }
-})();
-
-// ==========================================
-// INICIALIZACIÓN GLOBAL (Exponer al window)
-// ==========================================
-document.addEventListener('DOMContentLoaded', () => {
-  window.guardarGuagua = guardarGuagua;
-  window.guardarChofer = guardarChofer;
-  window.guardarCliente = guardarCliente;
-  window.guardarCredencial = guardarCredencial;
-  window.toggleMotivoTaller = toggleMotivoTaller;
-  window.toggleTipoProgramacion = toggleTipoProgramacion;
-  window.toggleAsignacionChofer = toggleAsignacionChofer;
-});
+// Exponer
+window.iniciarEscaner = iniciarEscaner;
+window.guardarGuagua = guardarGuagua;
