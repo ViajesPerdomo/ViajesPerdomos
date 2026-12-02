@@ -12,5 +12,12 @@
     "password": "Kendry123",
     "rol": "gestor",
     "id": "1796224996009"
+  },
+  {
+    "nombre": "Lisvania",
+    "usuario": "LisvaniaD",
+    "password": "Lisvania123",
+    "rol": "gestor",
+    "id": "1796225021568"
   }
 ]
