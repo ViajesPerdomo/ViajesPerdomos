@@ -14,22 +14,5 @@
     "moneda": "CUP",
     "estado": "confirmada",
     "createdAt": "2026-12-01T17:10:58.815Z"
-  },
-  {
-    "nombre": "Kendry",
-    "email": "kendrymartinezdelgado@gmail.com",
-    "gestorCodigo": "Lisvania",
-    "ci": "03112074649",
-    "telefono": "56918781",
-    "guaguaId": "A1",
-    "fechaViaje": "2026-12-24",
-    "cantidad": 1,
-    "id": "1796145627582",
-    "codigo": "VP-16USRM",
-    "total": 20000,
-    "moneda": "CUP",
-    "estado": "rechazada",
-    "createdAt": "2026-12-01T17:20:27.582Z",
-    "motivoCancelacion": "Se rompió la guagua"
   }
 ]
