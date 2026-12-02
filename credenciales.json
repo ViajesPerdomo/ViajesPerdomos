@@ -5,5 +5,12 @@
     "password": "admin123",
     "rol": "admin",
     "id": "1794278984333"
+  },
+  {
+    "nombre": "Kendry",
+    "usuario": "KendryM",
+    "password": "Kendry123",
+    "rol": "gestor",
+    "id": "1796224996009"
   }
 ]
