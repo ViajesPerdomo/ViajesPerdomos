@@ -19,7 +19,6 @@
     }
     body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden; }
 
-    /* --- SPLASH & LOGIN --- */
     #splash-screen { position: fixed; inset: 0; background: var(--primary-dark); z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; color: white; transition: opacity 0.5s ease; }
     #splash-screen.hidden { opacity: 0; pointer-events: none; }
     .splash-logo { font-size: 4rem; animation: bounce 1s infinite alternate; margin-bottom: 1rem; }
@@ -37,7 +36,6 @@
     .btn-main:disabled { opacity: 0.5; cursor: not-allowed; }
     .toggle-auth { text-align: center; margin-top: 1rem; font-size: 0.9rem; color: var(--primary); cursor: pointer; text-decoration: underline; }
 
-    /* --- APP LAYOUT --- */
     #main-app { display: none; flex: 1; flex-direction: row; position: relative; }
     #main-app.active { display: flex; }
 
@@ -64,19 +62,15 @@
     .view.active { display: block; }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 
-    /* --- HOME & BUSCADOR --- */
     .hero { background: var(--primary-dark); color: white; padding: 2rem 1rem 3.5rem; text-align: center; border-radius: var(--radius); margin-bottom: 2rem; position: relative; }
     .hero h1 { font-size: 1.8rem; margin-bottom: 0.5rem; }
-    
     .btn-refresh-icon { position: absolute; top: 1rem; right: 1rem; background: rgba(255,255,255,0.2); border: none; color: white; border-radius: 50%; width: 36px; height: 36px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; transition: transform 0.3s; }
     .btn-refresh-icon:hover { transform: rotate(180deg); background: rgba(255,255,255,0.3); }
 
     .search-box { background: white; border-radius: var(--radius); padding: 0.9rem; max-width: 900px; margin: -3rem auto 1.5rem; box-shadow: 0 4px 15px rgba(0,0,0,0.1); position: relative; z-index: 10; }
-
     .search-modes { display: flex; gap: 0.5rem; margin-bottom: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; overflow-x: auto; }
     .mode-btn { background: none; border: none; padding: 0.4rem 0.8rem; font-weight: bold; cursor: pointer; color: var(--muted); white-space: nowrap; border-radius: 6px; }
     .mode-btn.active { background: var(--primary); color: white; }
-
     .search-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
     .search-fields.range-mode { grid-template-columns: 1fr 1fr; }
     .field { display: flex; flex-direction: column; }
@@ -101,7 +95,6 @@
     .btn-reserve { flex: 1; background: var(--primary); color: white; border: none; border-radius: 8px; padding: 0.7rem; font-weight: 700; cursor: pointer; }
     .btn-reserve:disabled { background: #cbd5e1; cursor: not-allowed; }
 
-    /* --- RESERVAS --- */
     .reserva-card { background: white; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; box-shadow: 0 2px 8px rgba(0,0,0,0.05); border-left: 4px solid var(--accent); }
     .reserva-header { display: flex; justify-content: space-between; margin-bottom: 0.5rem; font-weight: bold; }
     .badge-status { padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem; color: white; text-transform: capitalize; }
@@ -114,7 +107,6 @@
     .reserva-body p { font-size: 0.9rem; color: var(--muted); margin-bottom: 0.3rem; }
     .btn-cancelar { background: transparent; color: var(--danger); border: 1px solid var(--danger); padding: 0.4rem 0.8rem; border-radius: 6px; cursor: pointer; margin-top: 0.5rem; font-size: 0.8rem; }
 
-    /* --- UTILIDADES --- */
     .card { background: white; padding: 1.5rem; border-radius: var(--radius); box-shadow: 0 4px 10px rgba(0,0,0,0.05); margin-bottom: 1rem; }
     .faq-item { margin-bottom: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 1rem; }
     .faq-item h4 { color: var(--primary); margin-bottom: 0.3rem; }
@@ -212,9 +204,7 @@
 
       <section id="view-home" class="view active">
         <div class="hero">
-          <button onclick="refrescarDatos()" class="btn-refresh-icon" title="Actualizar viajes">
-            🔄
-          </button>
+          <button onclick="refrescarDatos()" class="btn-refresh-icon" title="Actualizar viajes">🔄</button>
           <h1 id="hero-titulo">Viaja cómodo por Cuba</h1>
           <p id="hero-subtitulo">Guaguas Yutong con A/C y WiFi.</p>
         </div>
@@ -286,9 +276,7 @@
       <section id="view-reservas" class="view">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
           <h2 style="color: var(--primary); margin: 0;">Mis Reservas</h2>
-          <button onclick="cargarMisReservas(true)" class="btn-main" style="width: auto; margin: 0; padding: 0.4rem 1rem; font-size: 0.9rem; display: flex; align-items: center; gap: 0.4rem;">
-            🔄 Refrescar
-          </button>
+          <button onclick="cargarMisReservas(true)" class="btn-main" style="width: auto; margin: 0; padding: 0.4rem 1rem; font-size: 0.9rem; display: flex; align-items: center; gap: 0.4rem;">🔄 Refrescar</button>
         </div>
         <div id="lista-reservas"></div>
       </section>
@@ -332,7 +320,6 @@
     </div>
   </div>
 
-  <!-- MODAL RESERVA -->
   <div class="modal-overlay" id="modal">
     <div class="modal">
       <div class="modal-header"><h3 id="modal-titulo">Reservar</h3><button id="modal-close">✕</button></div>
@@ -349,7 +336,6 @@
     </div>
   </div>
 
-  <!-- MODAL QR -->
   <div class="modal-overlay" id="modal-qr">
     <div class="modal">
       <div class="modal-header"><h3>Código QR de tu Reserva</h3><button id="modal-qr-close">✕</button></div>
@@ -364,11 +350,8 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    // ==========================================
-    // ESTADO GLOBAL
-    // ==========================================
-    let GUAGUAS_AGRUPADAS = [];   
-    let GUAGUAS_PLANAS = [];      
+    let GUAGUAS_AGRUPADAS = [];
+    let GUAGUAS_PLANAS = [];
     let USER = null;
     let isRegisterMode = false;
     let viajeSeleccionado = null;
@@ -377,9 +360,6 @@
 
     const $ = (s) => document.querySelector(s);
 
-    // ==========================================
-    // TOKEN / SESIÓN
-    // ==========================================
     const TOKEN_KEY = 'vp_token';
     const USER_KEY  = 'vp_user';
 
@@ -394,28 +374,18 @@
     function limpiarSesion() {
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(USER_KEY);
-      // No borramos el caché de guaguas para permitir modo offline
       USER = null;
     }
 
     function mostrarLogin() {
-      const login = $('#login-screen');
-      const main = $('#main-app');
-      if (login) login.classList.add('active');
-      if (main) main.classList.remove('active');
+      $('#login-screen')?.classList.add('active');
+      $('#main-app')?.classList.remove('active');
     }
-
     function mostrarApp() {
-      const login = $('#login-screen');
-      const main = $('#main-app');
-      if (login) login.classList.remove('active');
-      if (main) main.classList.add('active');
+      $('#login-screen')?.classList.remove('active');
+      $('#main-app')?.classList.add('active');
     }
 
-    /**
-     * fetch autenticado. Añade Bearer token y Content-Type si hay body.
-     * Si 401 → limpia sesión y vuelve al login.
-     */
     async function apiFetch(url, opts = {}) {
       const token = getToken();
       const headers = {
@@ -432,17 +402,9 @@
       return res;
     }
 
-    // ==========================================
-    // UTILIDADES
-    // ==========================================
     function escapeHtml(str) {
       if (str == null) return '';
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
     function hoyLocal() {
@@ -469,18 +431,12 @@
       setTimeout(() => toast.classList.remove('show'), 3000);
     }
 
-    // ==========================================
-    // REFRESCAR
-    // ==========================================
     async function refrescarDatos() {
       mostrarToast('Actualizando viajes...', 'success');
       await cargarGuaguas();
     }
     window.refrescarDatos = refrescarDatos;
 
-    // ==========================================
-    // APLANAR GUAGUAS
-    // ==========================================
     function aplanarGuaguas() {
       const filas = [];
       for (const g of GUAGUAS_AGRUPADAS) {
@@ -489,17 +445,11 @@
         for (const f of fechas) {
           if (!f.fecha) continue;
           filas.push({
-            placa: g.placa,
-            origen: g.origen || '',
-            destino: g.destino || '',
-            precio: g.precio || 0,
-            moneda: g.moneda || 'CUP',
-            salida: g.salida || '',
-            duracion: g.duracion || 0,
-            imagen: g.imagen || '',
-            asientos: g.asientos || 0,
-            estado: g.estado,
-            fecha: f.fecha,
+            placa: g.placa, origen: g.origen || '', destino: g.destino || '',
+            precio: g.precio || 0, moneda: g.moneda || 'CUP',
+            salida: g.salida || '', duracion: g.duracion || 0,
+            imagen: g.imagen || '', asientos: g.asientos || 0,
+            estado: g.estado, fecha: f.fecha,
             asientosDisp: f.asientosDisp ?? g.asientos ?? 0
           });
         }
@@ -511,9 +461,6 @@
       GUAGUAS_PLANAS = filas;
     }
 
-    // ==========================================
-    // CARGA INICIAL
-    // ==========================================
     async function cargarGestoresRegistro() {
       try {
         const res = await fetch('/api/gestores');
@@ -526,7 +473,7 @@
         } else {
           gestores.forEach(g => {
             const opt = document.createElement('option');
-            opt.value = g.usuario;
+            opt.value = g.id; // ← ahora usamos el id
             opt.textContent = `${g.nombre} (${g.usuario})`;
             select.appendChild(opt);
           });
@@ -541,16 +488,11 @@
         const res = await fetch('/api/config');
         if (!res.ok) return;
         PWA_CONFIG = await res.json() || {};
-
         if (PWA_CONFIG.heroTitulo) $('#hero-titulo').textContent = PWA_CONFIG.heroTitulo;
         if (PWA_CONFIG.heroSubtitulo) $('#hero-subtitulo').textContent = PWA_CONFIG.heroSubtitulo;
         if (PWA_CONFIG.icono) document.querySelector('.splash-logo').textContent = PWA_CONFIG.icono;
         if (PWA_CONFIG.nombreApp) document.title = PWA_CONFIG.nombreApp;
-
-        if (PWA_CONFIG.color) {
-          document.documentElement.style.setProperty('--primary', PWA_CONFIG.color);
-        }
-
+        if (PWA_CONFIG.color) document.documentElement.style.setProperty('--primary', PWA_CONFIG.color);
         if (Array.isArray(PWA_CONFIG.faqs) && PWA_CONFIG.faqs.length > 0) {
           $('#faq-container').innerHTML = PWA_CONFIG.faqs.map(f => `
             <div class="faq-item">
@@ -564,9 +506,6 @@
       }
     }
 
-    // ==========================================
-    // SPLASH & ARRANQUE
-    // ==========================================
     window.addEventListener('DOMContentLoaded', () => {
       cargarGestoresRegistro();
       setTimeout(() => {
@@ -589,9 +528,6 @@
       }, 1500);
     });
 
-    // ==========================================
-    // AUTENTICACIÓN
-    // ==========================================
     $('#toggle-auth-mode').addEventListener('click', () => {
       isRegisterMode = !isRegisterMode;
       if (isRegisterMode) {
@@ -613,18 +549,18 @@
       const nombre = $('#auth-nombre').value.trim();
       const email = $('#auth-email').value.trim();
       const password = $('#auth-password').value;
-      const gestorCodigo = $('#auth-gestor').value;
+      const gestorId = $('#auth-gestor').value;
 
       if (!email || !password) return mostrarToast('Completa todos los campos', 'error');
       if (isRegisterMode) {
         if (!nombre) return mostrarToast('El nombre es obligatorio', 'error');
-        if (!gestorCodigo) return mostrarToast('Debes seleccionar un gestor', 'error');
+        if (!gestorId) return mostrarToast('Debes seleccionar un gestor', 'error');
       }
 
       const btn = $('#btn-auth-submit');
       btn.disabled = true;
       const endpoint = isRegisterMode ? '/api/auth/register' : '/api/auth/login';
-      const payload = isRegisterMode ? { nombre, email, password, gestorCodigo } : { email, password };
+      const payload = isRegisterMode ? { nombre, email, password, gestorId } : { email, password };
 
       try {
         const res = await fetch(endpoint, {
@@ -635,12 +571,11 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Error');
 
-        // El server devuelve token + usuario
         const usuario = {
           id: data.usuario.id,
           nombre: data.usuario.nombre,
           email: data.usuario.email,
-          gestorCodigo: data.usuario.gestorCodigo
+          gestorId: data.usuario.gestorId || null
         };
         setSesion(data.token, usuario);
         mostrarToast(`Bienvenido, ${usuario.nombre}`);
@@ -661,9 +596,6 @@
       mostrarToast('Sesión cerrada');
     });
 
-    // ==========================================
-    // NAVEGACIÓN
-    // ==========================================
     $('#btn-menu').addEventListener('click', () => {
       $('#sidebar').classList.add('open');
       $('#sidebar-overlay').classList.add('active');
@@ -679,7 +611,7 @@
         item.classList.add('active');
         document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
         const targetId = item.dataset.target;
-        $('#' + targetId).classList.add('active');
+        $('#' + targetId)?.classList.add('active');
         $('#header-title').textContent = item.dataset.title || item.textContent.trim();
         if (window.innerWidth < 768) {
           $('#sidebar').classList.remove('open');
@@ -693,9 +625,6 @@
       });
     });
 
-    // ==========================================
-    // INICIO APP
-    // ==========================================
     async function iniciarApp() {
       mostrarApp();
       $('#user-display').textContent = `Hola, ${USER.nombre}`;
@@ -732,18 +661,13 @@
       } catch {}
     }
 
-    // ==========================================
-    // SELECTORES DINÁMICOS
-    // ==========================================
     function inicializarSelectores() {
       const origenesUnicos = [...new Set(GUAGUAS_PLANAS.map(g => g.origen))].filter(Boolean).sort();
       $('#origen').innerHTML = '<option value="">Cualquiera</option>' +
         origenesUnicos.map(o => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('');
-
       const destinosUnicos = [...new Set(GUAGUAS_PLANAS.map(g => g.destino))].filter(Boolean).sort();
       $('#destino').innerHTML = '<option value="">Cualquiera</option>' +
         destinosUnicos.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
-
       actualizarFechasDisponibles();
     }
 
@@ -751,7 +675,6 @@
       const origenSel = $('#origen').value;
       let filtradas = GUAGUAS_PLANAS;
       if (origenSel) filtradas = filtradas.filter(g => g.origen === origenSel);
-
       const destinos = [...new Set(filtradas.map(g => g.destino))].filter(Boolean).sort();
       const actual = $('#destino').value;
       $('#destino').innerHTML = '<option value="">Cualquiera</option>' +
@@ -763,7 +686,6 @@
       const destinoSel = $('#destino').value;
       let filtradas = GUAGUAS_PLANAS;
       if (destinoSel) filtradas = filtradas.filter(g => g.destino === destinoSel);
-
       const origenes = [...new Set(filtradas.map(g => g.origen))].filter(Boolean).sort();
       const actual = $('#origen').value;
       $('#origen').innerHTML = '<option value="">Cualquiera</option>' +
@@ -777,7 +699,6 @@
       let filtradas = GUAGUAS_PLANAS;
       if (origenSel) filtradas = filtradas.filter(g => g.origen === origenSel);
       if (destinoSel) filtradas = filtradas.filter(g => g.destino === destinoSel);
-
       const fechas = [...new Set(filtradas.map(g => g.fecha))].filter(Boolean).sort();
       const actual = $('#fecha-unica').value;
       $('#fecha-unica').innerHTML = '<option value="">Cualquiera</option>' +
@@ -790,15 +711,11 @@
     $('#fecha-desde').addEventListener('change', renderGuaguas);
     $('#fecha-hasta').addEventListener('change', renderGuaguas);
 
-    // ==========================================
-    // MODOS DE BÚSQUEDA
-    // ==========================================
     document.querySelectorAll('.mode-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         searchMode = btn.dataset.mode;
-
         if (searchMode === 'especifica') {
           $('#field-fecha-unica').style.display = 'flex';
           $('#field-fecha-desde').style.display = 'none';
@@ -819,9 +736,6 @@
       });
     });
 
-    // ==========================================
-    // RENDER DE VIAJES
-    // ==========================================
     function renderGuaguas() {
       const grid = $('#trips-grid');
       const origenSel = $('#origen').value;
@@ -832,7 +746,6 @@
       const chipActivo = document.querySelector('.chip.active')?.dataset.filter || 'all';
 
       let lista = GUAGUAS_PLANAS.slice();
-
       if (origenSel) lista = lista.filter(v => v.origen === origenSel);
       if (destinoSel) lista = lista.filter(v => v.destino === destinoSel);
 
@@ -848,28 +761,22 @@
       }
 
       const hoy = hoyLocal();
-      const mananaDate = new Date();
-      mananaDate.setDate(mananaDate.getDate() + 1);
+      const mananaDate = new Date(); mananaDate.setDate(mananaDate.getDate() + 1);
       const manana = `${mananaDate.getFullYear()}-${String(mananaDate.getMonth()+1).padStart(2,'0')}-${String(mananaDate.getDate()).padStart(2,'0')}`;
-      const semanaDate = new Date();
-      semanaDate.setDate(semanaDate.getDate() + 7);
+      const semanaDate = new Date(); semanaDate.setDate(semanaDate.getDate() + 7);
       const enUnaSemana = `${semanaDate.getFullYear()}-${String(semanaDate.getMonth()+1).padStart(2,'0')}-${String(semanaDate.getDate()).padStart(2,'0')}`;
 
       if (chipActivo === 'hoy') lista = lista.filter(v => v.fecha === hoy);
       if (chipActivo === 'manana') lista = lista.filter(v => v.fecha === manana);
       if (chipActivo === 'semana') lista = lista.filter(v => v.fecha >= hoy && v.fecha <= enUnaSemana);
 
-      const isFiltrandoFechas = (searchMode === 'rango') || 
-                                (searchMode === 'especifica' && fechaUnica) || 
-                                (chipActivo !== 'all');
+      const isFiltrandoFechas = (searchMode === 'rango') || (searchMode === 'especifica' && fechaUnica) || (chipActivo !== 'all');
 
       if (!isFiltrandoFechas) {
         const agrupados = new Map();
         lista.sort((a, b) => a.fecha.localeCompare(b.fecha));
         for (const viaje of lista) {
-          if (!agrupados.has(viaje.placa)) {
-            agrupados.set(viaje.placa, viaje);
-          }
+          if (!agrupados.has(viaje.placa)) agrupados.set(viaje.placa, viaje);
         }
         lista = Array.from(agrupados.values());
       }
@@ -885,18 +792,16 @@
       }
 
       grid.innerHTML = lista.map(v => {
-        const imagenFondo = v.imagen
-          ? `background-image:url('${escapeHtml(v.imagen)}')`
-          : 'background: linear-gradient(135deg, #0f766e, #115e59)';
+        const imagenFondo = v.imagen ? `background-image:url('${escapeHtml(v.imagen)}')` : 'background: linear-gradient(135deg, #0f766e, #115e59)';
         const agotado = v.asientosDisp <= 0;
         const idUnico = `${escapeHtml(v.placa)}__${v.fecha}`;
 
         let avisoMasFechas = '';
         if (!isFiltrandoFechas) {
-           const fechasDeEstaGuagua = GUAGUAS_PLANAS.filter(g => g.placa === v.placa && g.fecha > v.fecha && g.asientosDisp > 0);
-           if (fechasDeEstaGuagua.length > 0) {
-               avisoMasFechas = `<p style="font-size:0.75rem; color:var(--muted); margin-top:0.5rem; text-align:center;">Hay más salidas disponibles. Usa el buscador de fechas.</p>`;
-           }
+          const fechasDeEstaGuagua = GUAGUAS_PLANAS.filter(g => g.placa === v.placa && g.fecha > v.fecha && g.asientosDisp > 0);
+          if (fechasDeEstaGuagua.length > 0) {
+            avisoMasFechas = `<p style="font-size:0.75rem; color:var(--muted); margin-top:0.5rem; text-align:center;">Hay más salidas disponibles. Usa el buscador de fechas.</p>`;
+          }
         }
 
         return `
@@ -913,9 +818,7 @@
               <span>🪑 ${v.asientosDisp} disp.</span>
             </div>
             <div class="trip-actions">
-              <button class="btn-reserve" data-id="${idUnico}" ${agotado ? 'disabled' : ''}>
-                ${agotado ? 'Agotado' : 'Reservar'}
-              </button>
+              <button class="btn-reserve" data-id="${idUnico}" ${agotado ? 'disabled' : ''}>${agotado ? 'Agotado' : 'Reservar'}</button>
             </div>
             ${avisoMasFechas}
           </div>
@@ -939,14 +842,10 @@
       renderGuaguas();
     });
 
-    // ==========================================
-    // MODAL RESERVA
-    // ==========================================
     function abrirModal(placa, fecha) {
       const viaje = GUAGUAS_PLANAS.find(v => v.placa === placa && v.fecha === fecha);
       if (!viaje) return;
       viajeSeleccionado = viaje;
-
       $('#modal-titulo').textContent = `${viaje.origen} → ${viaje.destino}`;
       $('#modal-summary').innerHTML = `
         <p><strong>🚌 Placa:</strong> ${escapeHtml(viaje.placa)}</p>
@@ -984,21 +883,16 @@
       btn.disabled = true;
 
       try {
-        // El server toma nombre, email y gestorCodigo del token.
-        // Solo enviamos datos del viaje y datos personales del pasajero.
         const res = await apiFetch('/api/reservas', {
           method: 'POST',
           body: JSON.stringify({
             guaguaId: viajeSeleccionado.placa,
             fechaViaje: viajeSeleccionado.fecha,
-            cantidad,
-            ci,
-            telefono
+            cantidad, ci, telefono
           })
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Error');
-
         mostrarToast(`¡Reserva exitosa! Código: ${data.codigo}`);
         cerrarModal();
         await cargarGuaguas();
@@ -1009,17 +903,12 @@
       }
     });
 
-    // ==========================================
-    // MIS RESERVAS
-    // ==========================================
     async function cargarMisReservas(mostrarAviso = false) {
       const contenedor = $('#lista-reservas');
       contenedor.innerHTML = '<p>Actualizando reservas...</p>';
-
       if (mostrarAviso) mostrarToast('Actualizando reservas...', 'success');
 
       try {
-        // Solo las reservas del usuario autenticado
         const res = await apiFetch('/api/mis-reservas');
         if (!res.ok) throw new Error();
         const misReservas = await res.json();
@@ -1028,16 +917,12 @@
           contenedor.innerHTML = '<div class="card"><p>No tienes reservas realizadas aún.</p></div>';
           return;
         }
-
-        if (GUAGUAS_AGRUPADAS.length === 0) {
-          await cargarGuaguas();
-        }
+        if (GUAGUAS_AGRUPADAS.length === 0) await cargarGuaguas();
 
         contenedor.innerHTML = misReservas.map(r => {
           const g = GUAGUAS_AGRUPADAS.find(x => x.placa === r.guaguaId);
           const rutaTexto = g ? `${g.origen} → ${g.destino}` : 'Ruta no disponible';
           const placaTexto = r.guaguaId || '?';
-
           const activa = ['pendiente','confirmada'].includes(r.estado);
           const puedeMostrarQR = !['cancelada','cancelada_admin','rechazada'].includes(r.estado);
 
@@ -1075,7 +960,6 @@
         });
 
         if (mostrarAviso) mostrarToast('Reservas actualizadas');
-
       } catch (error) {
         if (error.message !== 'Sesión expirada') {
           contenedor.innerHTML = '<p>Error al cargar las reservas.</p>';
@@ -1110,13 +994,9 @@
       }
     }
 
-    // ==========================================
-    // PERFIL
-    // ==========================================
     $('#btn-guardar-perfil').addEventListener('click', async () => {
       const nuevoNombre = $('#perfil-nombre').value.trim();
       const nuevaPass = $('#perfil-password').value;
-
       if (!nuevoNombre) return mostrarToast('El nombre no puede estar vacío', 'error');
 
       const datos = { nombre: nuevoNombre };
@@ -1128,13 +1008,12 @@
           body: JSON.stringify(datos)
         });
         if (!res.ok) throw new Error('Error al guardar');
-
         const data = await res.json();
         USER = {
           id: data.id,
           nombre: data.nombre,
           email: data.email,
-          gestorCodigo: data.gestorCodigo
+          gestorId: data.gestorId || null
         };
         localStorage.setItem(USER_KEY, JSON.stringify(USER));
         $('#user-display').textContent = `Hola, ${USER.nombre}`;
@@ -1145,22 +1024,14 @@
       }
     });
 
-    // ==========================================
-    // VALORACIONES
-    // ==========================================
     $('#btn-enviar-valoracion').addEventListener('click', async () => {
       const calificacion = $('#val-calificacion').value;
       const comentario = $('#val-comentario').value.trim();
-
       if (!comentario) return mostrarToast('Por favor, escribe un comentario', 'error');
-
       try {
         const res = await apiFetch('/api/valoraciones', {
           method: 'POST',
-          body: JSON.stringify({
-            calificacion: parseInt(calificacion),
-            comentario
-          })
+          body: JSON.stringify({ calificacion: parseInt(calificacion), comentario })
         });
         if (!res.ok) throw new Error();
         mostrarToast('¡Gracias por tu valoración!');
@@ -1170,9 +1041,6 @@
       }
     });
 
-    // ==========================================
-    // SERVICE WORKER
-    // ==========================================
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js').then(reg => {
@@ -1187,9 +1055,7 @@
               };
             };
           }
-        }).catch(err => {
-          console.warn('SW no registrado:', err);
-        });
+        }).catch(err => console.warn('SW no registrado:', err));
       });
     }
   </script>
