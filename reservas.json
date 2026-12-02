@@ -62,7 +62,8 @@
     "codigo": "VP-5J830G",
     "total": 20000,
     "moneda": "CUP",
-    "estado": "pendiente",
-    "createdAt": "2026-12-02T15:02:18.630Z"
+    "estado": "rechazada",
+    "createdAt": "2026-12-02T15:02:18.630Z",
+    "motivoCancelacion": "Si"
   }
 ]
