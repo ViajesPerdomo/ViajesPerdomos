@@ -72,5 +72,16 @@
     "fecha": "2026-12-01T21:04:12.516Z",
     "leida": true,
     "informada": true
+  },
+  {
+    "tipo": "reserva_afectada",
+    "mensaje": "Reserva VP-BMAO38 rechazada por el administrador. Motivo: Se cancelo el viaje",
+    "cliente": "Kendry",
+    "email": "kendrymartinezdelgado@gmail.com",
+    "codigoReserva": "VP-BMAO38",
+    "id": "1796169760208",
+    "fecha": "2026-12-02T00:02:40.208Z",
+    "leida": false,
+    "informada": false
   }
 ]
