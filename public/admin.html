@@ -3,268 +3,564 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#1e293b" />
-  <title>Viajes Perdomo · Panel Admin</title>
-  
-  <!-- Enlace al archivo CSS externo -->
-  <link rel="stylesheet" href="admin.css" />
+  <meta name="theme-color" content="#0f766e" />
+  <title>Panel — Viajes Perdomo</title>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --primary: #0f766e; --primary-dark: #115e59; --accent: #f59e0b;
+      --bg: #f1f5f9; --card: #ffffff; --text: #0f172a; --muted: #64748b;
+      --border: #e2e8f0; --success: #16a34a; --danger: #dc2626; --warning: #d97706;
+      --radius: 12px;
+    }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg); color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ---------- LOGIN ---------- */
+    #login-screen {
+      position: fixed; inset: 0; background: var(--primary-dark);
+      display: flex; align-items: center; justify-content: center; padding: 1.5rem;
+      z-index: 9000;
+    }
+    #login-screen.hidden { display: none; }
+    .login-card {
+      background: white; border-radius: var(--radius); padding: 2rem;
+      width: 100%; max-width: 380px; box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+    }
+    .login-card h1 { color: var(--primary); text-align: center; margin-bottom: 0.25rem; font-size: 1.6rem; }
+    .login-card p.sub { text-align: center; color: var(--muted); margin-bottom: 1.5rem; font-size: 0.9rem; }
+    .input-group { margin-bottom: 1rem; }
+    .input-group label { display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 0.3rem; color: var(--muted); }
+    .input-group input, .input-group select, .input-group textarea {
+      width: 100%; padding: 0.75rem; border: 1px solid var(--border);
+      border-radius: 8px; font-size: 1rem; font-family: inherit;
+    }
+    .btn-primary {
+      background: var(--primary); color: white; border: none;
+      padding: 0.8rem 1.2rem; border-radius: 8px; font-weight: 700;
+      cursor: pointer; font-size: 1rem; transition: background 0.2s;
+    }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    #btn-login { width: 100%; }
+
+    /* ---------- APP LAYOUT ---------- */
+    #app { display: none; min-height: 100vh; }
+    #app.visible { display: flex; }
+
+    /* SIDEBAR */
+    #sidebar {
+      position: fixed; top: 0; left: 0; bottom: 0; width: 250px;
+      background: var(--primary-dark); color: white; z-index: 5000;
+      display: flex; flex-direction: column;
+      transform: translateX(-100%); transition: transform 0.3s ease;
+    }
+    #sidebar.open { transform: translateX(0); }
+    .sidebar-header {
+      padding: 1.2rem 1rem; border-bottom: 1px solid rgba(255,255,255,0.1);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .sidebar-header h2 { font-size: 1.1rem; }
+    #btn-close-sidebar {
+      background: none; border: none; color: white; font-size: 1.3rem; cursor: pointer;
+    }
+    .nav-list { list-style: none; padding: 0.5rem 0; flex: 1; overflow-y: auto; }
+    .nav-item {
+      padding: 0.85rem 1.2rem; cursor: pointer; display: flex; align-items: center;
+      gap: 0.7rem; font-weight: 500; transition: background 0.2s;
+      border-left: 4px solid transparent;
+    }
+    .nav-item:hover { background: rgba(255,255,255,0.08); }
+    .nav-item.active { background: rgba(255,255,255,0.15); border-left-color: var(--accent); }
+    .sidebar-footer { padding: 1rem; border-top: 1px solid rgba(255,255,255,0.1); }
+    #btn-logout {
+      width: 100%; background: rgba(220,38,38,0.2); color: #fca5a5;
+      border: 1px solid rgba(220,38,38,0.4); padding: 0.6rem; border-radius: 8px;
+      cursor: pointer; font-weight: 700;
+    }
+    #btn-logout:hover { background: rgba(220,38,38,0.35); }
+
+    #sidebar-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+      z-index: 4000; display: none;
+    }
+    #sidebar-overlay.open { display: block; }
+
+    /* MAIN */
+    #main-content { flex: 1; display: flex; flex-direction: column; width: 100%; }
+    .topbar {
+      background: var(--primary); color: white; padding: 0.85rem 1rem;
+      display: flex; align-items: center; justify-content: space-between;
+      position: sticky; top: 0; z-index: 500;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 1rem; }
+    .topbar > div:last-child { display: flex; align-items: center; gap: 0.5rem; }
+    #btn-menu {
+      background: none; border: none; color: white; font-size: 1.4rem; cursor: pointer;
+    }
+    #topbar-title { font-weight: 800; font-size: 1.1rem; }
+    #notif-badge {
+      display: none; background: var(--danger); color: white;
+      padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700;
+    }
+
+    #toast-banner {
+      display: none; background: var(--warning); color: white;
+      padding: 0.5rem 1rem; text-align: center; font-size: 0.9rem; cursor: pointer;
+      font-weight: 600;
+    }
+
+    .view { display: none; padding: 1rem; max-width: 1200px; margin: 0 auto; width: 100%; }
+    .view.active { display: block; animation: fadeIn 0.25s; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+    /* CARDS Y UTILIDADES */
+    .card { background: var(--card); border-radius: var(--radius); padding: 1.2rem; box-shadow: 0 2px 8px rgba(0,0,0,0.05); margin-bottom: 1rem; }
+    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+    .stat-card { background: white; padding: 1.2rem; border-radius: var(--radius); text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+    .stat-card .num { font-size: 2rem; font-weight: 800; color: var(--primary); }
+    .stat-card .lbl { font-size: 0.85rem; color: var(--muted); }
+    #aviso-gestor {
+      display: none; background: #ecfeff; border: 1px solid #a5f3fc;
+      color: #155e75; padding: 0.7rem; border-radius: 8px; margin-bottom: 1rem;
+      font-size: 0.9rem;
+    }
+
+    .item-card {
+      background: white; border-radius: var(--radius); padding: 1rem;
+      margin-bottom: 0.8rem; box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+    }
+    .item-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
+    .item-title { font-weight: 800; font-size: 1rem; }
+    .item-price { font-weight: 800; color: var(--primary); }
+    .item-actions { display: flex; gap: 0.5rem; margin-top: 0.8rem; }
+    .btn-secondary { background: white; color: var(--primary); border: 1px solid var(--primary); padding: 0.5rem 0.8rem; border-radius: 8px; cursor: pointer; font-weight: 700; }
+    .btn-secondary:hover { background: #f0fdfa; }
+    .btn-danger { background: white; color: var(--danger); border: 1px solid var(--danger); padding: 0.5rem 0.8rem; border-radius: 8px; cursor: pointer; font-weight: 700; }
+    .btn-danger:hover { background: #fef2f2; }
+
+    .estado { padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; text-transform: capitalize; }
+    .estado.pendiente { background: #fef3c7; color: #92400e; }
+    .estado.confirmada { background: #dcfce7; color: #166534; }
+    .estado.cancelada { background: #fee2e2; color: #991b1b; }
+    .estado.cancelada_admin { background: #fecaca; color: #7f1d1d; }
+    .estado.rechazada { background: #fed7aa; color: #9a3412; }
+    .estado.completada { background: #dbeafe; color: #1e40af; }
+
+    .notif-card.no-leida { border-left: 4px solid var(--accent); }
+    .notif-card.critica { border-left: 4px solid var(--danger); background: #fef2f2; }
+    .notif-actions { display: flex; gap: 0.5rem; margin-top: 0.7rem; flex-wrap: wrap; }
+    .cliente-afectado { background: #f8fafc; padding: 0.5rem; border-radius: 6px; margin-top: 0.5rem; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; font-size: 0.85rem; }
+
+    .lista-fechas { margin-top: 0.5rem; padding-left: 1.2rem; font-size: 0.85rem; color: var(--muted); }
+    .lista-fechas li { margin-bottom: 0.2rem; }
+    .fecha-actual { font-size: 0.9rem; margin-top: 0.4rem; }
+    details summary { cursor: pointer; color: var(--primary); font-size: 0.85rem; font-weight: 600; margin-top: 0.4rem; }
+
+    .card-guagua-verde { border-left: 4px solid var(--success); }
+    .card-guagua-amarilla { border-left: 4px solid var(--warning); }
+    .card-guagua-roja { border-left: 4px solid var(--danger); }
+    .card-guagua-naranja { border-left: 4px solid var(--accent); }
+
+    .filters-row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    .filters-row > * { flex: 1; min-width: 140px; }
+    .filters-row label { font-size: 0.75rem; font-weight: 700; color: var(--muted); display: block; margin-bottom: 0.2rem; }
+    .filters-row input, .filters-row select { width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 8px; }
+
+    /* MODALES */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+      display: none; align-items: center; justify-content: center;
+      z-index: 8000; padding: 1rem;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: white; border-radius: var(--radius); width: 100%; max-width: 520px;
+      max-height: 92vh; overflow-y: auto; display: flex; flex-direction: column;
+    }
+    .modal-header {
+      background: var(--primary); color: white; padding: 1rem;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .modal-header h3 { font-size: 1.1rem; }
+    .modal-header button { background: none; border: none; color: white; font-size: 1.2rem; cursor: pointer; }
+    .modal-body { padding: 1rem; display: flex; flex-direction: column; gap: 0.8rem; }
+    .modal-footer { padding: 1rem; display: flex; gap: 0.5rem; justify-content: flex-end; border-top: 1px solid var(--border); }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.6rem; }
+
+    @media (min-width: 768px) {
+      #sidebar { transform: translateX(0); }
+      #main-content { margin-left: 250px; }
+      #btn-menu { display: none; }
+      #sidebar-overlay { display: none !important; }
+      .stat-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+  </style>
 </head>
 <body>
 
-  <!-- PANTALLA DE LOGIN -->
-  <div class="login-screen" id="login-screen">
+  <!-- ========== LOGIN ========== -->
+  <div id="login-screen">
     <div class="login-card">
-      <h2>🚌 Panel de Control</h2>
-      <div class="field"><label>Usuario</label><input type="text" id="login-user" /></div>
-      <div class="field"><label>Contraseña</label><input type="password" id="login-pass" /></div>
-      <button class="btn-login" id="btn-login">Entrar</button>
+      <h1>🚌 Viajes Perdomo</h1>
+      <p class="sub">Panel de administración</p>
+      <div class="input-group">
+        <label>Usuario</label>
+        <input type="text" id="login-user" placeholder="Tu usuario" autocomplete="username" />
+      </div>
+      <div class="input-group">
+        <label>Contraseña</label>
+        <input type="password" id="login-pass" placeholder="••••••••" autocomplete="current-password" />
+      </div>
+      <button class="btn-primary" id="btn-login">Entrar</button>
     </div>
   </div>
 
-  <!-- APLICACIÓN PRINCIPAL -->
-  <div class="app" id="app">
-    
-    <!-- BARRA LATERAL -->
-    <aside class="sidebar" id="sidebar">
-      <div class="sidebar-header"><strong>Viajes Perdomo</strong><button class="btn-menu" id="btn-close-sidebar">✕</button></div>
-      <nav class="sidebar-nav">
-        <button class="nav-item active" data-view="dashboard">📊 Dashboard</button>
-        <button class="nav-item" data-view="rutas" id="nav-rutas">🛣️ Rutas</button>
-        <button class="nav-item" data-view="guaguas" id="nav-guaguas">🚌 Guaguas</button>
-        <button class="nav-item" data-view="choferes" id="nav-choferes">🧑‍✈️ Choferes</button>
-        <button class="nav-item" data-view="reservas" id="nav-reservas">🎫 Reservas</button>
-        <button class="nav-item" data-view="clientes" id="nav-clientes">👥 Clientes PWA</button>
-        <button class="nav-item" data-view="credenciales" id="nav-credenciales">🛡️ Credenciales</button>
-        <button class="nav-item" data-view="notificaciones" id="nav-notificaciones">🔔 Notificaciones <span id="notif-badge" style="display: none;">0</span></button>
-        <button class="nav-item" data-view="personalizar" id="nav-personalizar">🎨 Personalizar App</button>
-        <button class="nav-item" data-view="escaner" id="nav-escaner">📷 Escanear QR</button>
-      </nav>
+  <!-- ========== APP ========== -->
+  <div id="app">
+    <div id="sidebar-overlay"></div>
+
+    <aside id="sidebar">
+      <div class="sidebar-header">
+        <h2>🚌 Panel</h2>
+        <button id="btn-close-sidebar">✕</button>
+      </div>
+      <ul class="nav-list">
+        <li class="nav-item active" data-view="dashboard" id="nav-dashboard">📊 Dashboard</li>
+        <li class="nav-item" data-view="rutas" id="nav-rutas">🗺️ Rutas</li>
+        <li class="nav-item" data-view="guaguas" id="nav-guaguas">🚌 Guaguas</li>
+        <li class="nav-item" data-view="choferes" id="nav-choferes">🧑‍✈️ Choferes</li>
+        <li class="nav-item" data-view="reservas" id="nav-reservas">🎫 Reservas</li>
+        <li class="nav-item" data-view="clientes" id="nav-clientes">👥 Clientes</li>
+        <li class="nav-item" data-view="credenciales" id="nav-credenciales">🔑 Credenciales</li>
+        <li class="nav-item" data-view="notificaciones" id="nav-notificaciones">🔔 Notificaciones</li>
+        <li class="nav-item" data-view="escaner" id="nav-escaner">📷 Escáner QR</li>
+        <li class="nav-item" data-view="personalizar" id="nav-personalizar">🎨 Personalizar</li>
+        <li class="nav-item" data-view="diagnostico" id="nav-diagnostico">🩺 Diagnóstico</li>
+      </ul>
+      <div class="sidebar-footer">
+        <button id="btn-logout">🚪 Cerrar Sesión</button>
+      </div>
     </aside>
-    
-    <div class="sidebar-overlay" id="sidebar-overlay"></div>
 
-    <!-- CABECERA (TOPBAR) -->
-    <header class="topbar">
-      <div style="display:flex; align-items:center; gap:1rem;">
-        <button class="btn-menu" id="btn-menu">☰</button>
-        <strong id="topbar-title">Panel</strong>
+    <div id="main-content">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="btn-menu">☰</button>
+          <div id="topbar-title">Dashboard</div>
+        </div>
+        <div>
+          <span id="notif-badge">0</span>
+          <span style="font-size: 0.85rem;">Panel</span>
+        </div>
+      </header>
+
+      <div id="toast-banner">
+        🔔 Tienes <strong id="toast-count">0</strong> notificaciones nuevas. Haz clic aquí.
       </div>
-      <div style="display: flex; align-items: center; gap: 1rem;">
-        <button class="btn-secondary" id="btn-logout">Salir</button>
-      </div>
-    </header>
 
-    <!-- BANNER DE NOTIFICACIONES -->
-    <div class="toast-banner" id="toast-banner">
-      🔔 Tienes <strong id="toast-count">0</strong> notificaciones pendientes. Haz clic para verlas.
-    </div>
-
-    <!-- CONTENIDO PRINCIPAL (VISTAS) -->
-    <main class="content">
-      
-      <!-- VISTA: DASHBOARD -->
-      <section class="view active" id="view-dashboard">
-        <h2>Resumen General</h2>
+      <!-- ========== DASHBOARD ========== -->
+      <section id="view-dashboard" class="view active">
+        <div id="aviso-gestor"></div>
         <div class="stat-grid">
-          <div class="item-card"><h3>Guaguas Activas</h3><div id="stat-guaguas" style="font-size:2rem; font-weight:800;">0</div></div>
-          <div class="item-card"><h3>Reservas Pendientes</h3><div id="stat-reservas" style="font-size:2rem; font-weight:800;">0</div></div>
+          <div class="stat-card">
+            <div class="num" id="stat-guaguas">0</div>
+            <div class="lbl">Guaguas activas</div>
+          </div>
+          <div class="stat-card">
+            <div class="num" id="stat-reservas">0</div>
+            <div class="lbl">Reservas pendientes</div>
+          </div>
+        </div>
+        <div class="card">
+          <h3 style="margin-bottom: 0.7rem; color: var(--primary);">Bienvenido al panel</h3>
+          <p style="color: var(--muted); font-size: 0.9rem;">
+            Usa el menú lateral para gestionar rutas, guaguas, choferes, reservas y clientes.
+            Los datos se actualizan automáticamente cada 30 segundos.
+          </p>
         </div>
       </section>
 
-      <!-- VISTA: RUTAS -->
-      <section class="view" id="view-rutas">
-        <div class="view-header"><h2>Rutas (Orígenes y Destinos)</h2></div>
-        <div class="row-2" style="margin-bottom: 1rem;">
-          <div class="item-card">
-            <h3>Orígenes</h3>
-            <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem;">
-              <input type="text" id="nuevo-origen-input" placeholder="Nuevo Origen" style="flex:1; padding: 0.5rem; border: 1px solid var(--border); border-radius: 6px;" />
-              <button class="btn-primary" onclick="agregarOrigen()">➕</button>
-            </div>
-            <div id="lista-origenes" style="margin-top: 1rem;"></div>
+      <!-- ========== RUTAS ========== -->
+      <section id="view-rutas" class="view">
+        <div class="card">
+          <h3 style="margin-bottom: 0.7rem; color: var(--primary);">Orígenes</h3>
+          <div style="display: flex; gap: 0.5rem; margin-bottom: 0.8rem;">
+            <input type="text" id="nuevo-origen-input" placeholder="Nuevo origen" style="flex: 1; padding: 0.5rem; border: 1px solid var(--border); border-radius: 8px;" />
+            <button class="btn-primary" onclick="agregarOrigen()">Agregar</button>
           </div>
-          <div class="item-card">
-            <h3>Destinos</h3>
-            <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem;">
-              <input type="text" id="nuevo-destino-input" placeholder="Nuevo Destino" style="flex:1; padding: 0.5rem; border: 1px solid var(--border); border-radius: 6px;" />
-              <button class="btn-primary" onclick="agregarDestino()">➕</button>
-            </div>
-            <div id="lista-destinos" style="margin-top: 1rem;"></div>
+          <div id="lista-origenes"></div>
+        </div>
+        <div class="card">
+          <h3 style="margin-bottom: 0.7rem; color: var(--primary);">Destinos</h3>
+          <div style="display: flex; gap: 0.5rem; margin-bottom: 0.8rem;">
+            <input type="text" id="nuevo-destino-input" placeholder="Nuevo destino" style="flex: 1; padding: 0.5rem; border: 1px solid var(--border); border-radius: 8px;" />
+            <button class="btn-primary" onclick="agregarDestino()">Agregar</button>
           </div>
+          <div id="lista-destinos"></div>
         </div>
       </section>
 
-      <!-- VISTA: GUAGUAS -->
-      <section class="view" id="view-guaguas">
-        <div class="view-header">
-          <h2>Flota de Guaguas</h2>
+      <!-- ========== GUAGUAS ========== -->
+      <section id="view-guaguas" class="view">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
+          <h2 style="color: var(--primary);">Guaguas</h2>
           <button class="btn-primary" id="btn-nueva-guagua">➕ Nueva Guagua</button>
         </div>
 
-        <div class="filter-bar">
-          <select id="filtro-estado-guagua">
-            <option value="">Todos los Estados</option>
-            <option value="funcionamiento">En Funcionamiento</option>
-            <option value="taller">En el Taller</option>
-            <option value="ruta">En Ruta</option>
-          </select>
-          <select id="filtro-chofer-guagua">
-            <option value="">Todos los Choferes</option>
-            <option value="sin_chofer">Sin Chofer Asignado</option>
-          </select>
-          <select id="filtro-ruta-guagua">
-            <option value="">Todas las Rutas</option>
-            <option value="sin_origen">Sin Origen</option>
-            <option value="sin_destino">Sin Destino</option>
-            <option value="sin_ambos">Sin Origen ni Destino</option>
-            <option value="completa">Ruta Completa</option>
-          </select>
-          <label>Desde: <input type="date" id="filtro-fecha-desde-guagua" /></label>
-          <label>Hasta: <input type="date" id="filtro-fecha-hasta-guagua" /></label>
-          <button class="btn-secondary" onclick="renderGuaguas()">🔄 Filtrar</button>
-          <button class="btn-secondary" onclick="limpiarFiltrosGuaguas()">🧹 Limpiar</button>
+        <div class="filters-row">
+          <div>
+            <label>Estado</label>
+            <select id="filtro-estado-guagua">
+              <option value="">Todos</option>
+              <option value="funcionamiento">Funcionamiento</option>
+              <option value="taller">Taller</option>
+            </select>
+          </div>
+          <div>
+            <label>Chofer</label>
+            <select id="filtro-chofer-guagua">
+              <option value="">Todos</option>
+              <option value="sin_chofer">Sin chofer asignado</option>
+            </select>
+          </div>
+          <div>
+            <label>Ruta</label>
+            <select id="filtro-ruta-guagua">
+              <option value="">Todas</option>
+              <option value="completa">Completa</option>
+              <option value="sin_origen">Sin origen</option>
+              <option value="sin_destino">Sin destino</option>
+              <option value="sin_ambos">Sin origen ni destino</option>
+            </select>
+          </div>
+          <div>
+            <label>Desde</label>
+            <input type="date" id="filtro-fecha-desde-guagua" />
+          </div>
+          <div>
+            <label>Hasta</label>
+            <input type="date" id="filtro-fecha-hasta-guagua" />
+          </div>
+          <div style="display: flex; align-items: flex-end;">
+            <button class="btn-secondary" onclick="limpiarFiltrosGuaguas()" style="width: 100%;">Limpiar</button>
+          </div>
         </div>
 
-        <div class="list" id="lista-guaguas"></div>
+        <div id="lista-guaguas"></div>
       </section>
 
-      <!-- VISTA: CHOFERES -->
-      <section class="view" id="view-choferes">
-        <div class="view-header">
-          <h2>Choferes</h2>
+      <!-- ========== CHOFERES ========== -->
+      <section id="view-choferes" class="view">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
+          <h2 style="color: var(--primary);">Choferes</h2>
           <button class="btn-primary" id="btn-nuevo-chofer">➕ Nuevo Chofer</button>
         </div>
-        <div class="list" id="lista-choferes"></div>
+        <div id="lista-choferes"></div>
       </section>
 
-      <!-- VISTA: RESERVAS -->
-      <section class="view" id="view-reservas">
-        <div class="view-header"><h2>Gestión de Reservas</h2></div>
-        <div class="filter-bar">
-          <input type="date" id="filtro-fecha-reserva" />
-          <button class="btn-secondary" onclick="renderReservas()">🔄 Filtrar</button>
+      <!-- ========== RESERVAS ========== -->
+      <section id="view-reservas" class="view">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
+          <h2 style="color: var(--primary);">Reservas</h2>
+          <div>
+            <label style="font-size: 0.75rem; color: var(--muted); font-weight: 700; display: block;">Filtrar por fecha de viaje</label>
+            <input type="date" id="filtro-fecha-reserva" style="padding: 0.5rem; border: 1px solid var(--border); border-radius: 8px;" />
+          </div>
         </div>
-        <div class="list" id="lista-reservas"></div>
+        <div id="lista-reservas"></div>
       </section>
 
-      <!-- VISTA: CLIENTES PWA -->
-      <section class="view" id="view-clientes">
-        <div class="view-header">
-          <h2>Clientes PWA</h2>
-          <button class="btn-primary" id="btn-nuevo-cliente">➕ Crear Cliente</button>
+      <!-- ========== CLIENTES ========== -->
+      <section id="view-clientes" class="view">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
+          <h2 style="color: var(--primary);">Clientes</h2>
+          <button class="btn-primary" id="btn-nuevo-cliente">➕ Nuevo Cliente</button>
         </div>
-        <div class="list" id="lista-clientes"></div>
+        <div style="margin-bottom: 1rem;">
+          <input type="text" id="busqueda-cliente" placeholder="🔍 Buscar por nombre o email..." style="width: 100%; padding: 0.6rem; border: 1px solid var(--border); border-radius: 8px;" />
+        </div>
+        <div id="lista-clientes"></div>
       </section>
 
-      <!-- VISTA: CREDENCIALES -->
-      <section class="view" id="view-credenciales">
-        <div class="view-header">
-          <h2>Staff</h2>
-          <button class="btn-primary" id="btn-nueva-credencial">➕ Nuevo Staff</button>
+      <!-- ========== CREDENCIALES ========== -->
+      <section id="view-credenciales" class="view">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
+          <h2 style="color: var(--primary);">Credenciales</h2>
+          <button class="btn-primary" id="btn-nueva-credencial">➕ Nueva Credencial</button>
         </div>
-        <div class="list" id="lista-credenciales"></div>
+        <div id="lista-credenciales"></div>
       </section>
 
-      <!-- VISTA: NOTIFICACIONES -->
-      <section class="view" id="view-notificaciones">
-        <div class="view-header">
-          <h2>Centro de Notificaciones</h2>
-          <button class="btn-secondary" onclick="marcarTodasLeidas()">Marcar todas como leídas (excepto críticas)</button>
+      <!-- ========== NOTIFICACIONES ========== -->
+      <section id="view-notificaciones" class="view">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
+          <h2 style="color: var(--primary);">Notificaciones</h2>
+          <button class="btn-secondary" onclick="marcarTodasLeidas()">Marcar todas como leídas</button>
         </div>
-        <div class="list" id="lista-notificaciones"></div>
+        <div id="lista-notificaciones"></div>
       </section>
 
-      <!-- VISTA: PERSONALIZAR PWA -->
-      <section class="view" id="view-personalizar">
-        <div class="view-header"><h2>Personalizar PWA</h2></div>
-        <div class="item-card" style="max-width: 600px; margin: 0 auto;">
-          <div class="field"><label>Título Hero</label><input type="text" id="pwa-hero-titulo" /></div>
-          <div class="field"><label>Subtítulo Hero</label><input type="text" id="pwa-hero-subtitulo" /></div>
-          <button class="btn-primary" id="btn-guardar-pwa" style="width: 100%; margin-top: 1rem;">Guardar</button>
+      <!-- ========== ESCÁNER ========== -->
+      <section id="view-escaner" class="view">
+        <div class="card">
+          <h2 style="color: var(--primary); margin-bottom: 0.8rem;">📷 Escanear QR de reserva</h2>
+          <p style="color: var(--muted); font-size: 0.9rem; margin-bottom: 1rem;">
+            Apunta la cámara al código QR que muestra el cliente en su reserva.
+          </p>
+          <div id="qr-reader" style="width: 100%; max-width: 500px; margin: 0 auto;"></div>
+          <div id="qr-resultado" style="margin-top: 1rem; display: none;"></div>
         </div>
       </section>
 
-      <!-- VISTA: ESCANER QR -->
-      <section class="view" id="view-escaner">
-        <div class="view-header">
-          <h2>Escanear QR</h2>
-          <button class="btn-secondary" onclick="descargarReservasOffline()">📥 Descargar Reservas (Offline)</button>
-        </div>
-        <div class="item-card" style="text-align: center;">
-          <div id="qr-reader"></div>
-          <div id="qr-resultado" class="result-card" style="display: none; margin-top: 1rem;"></div>
+      <!-- ========== PERSONALIZAR PWA ========== -->
+      <section id="view-personalizar" class="view">
+        <div class="card">
+          <h2 style="color: var(--primary); margin-bottom: 1rem;">🎨 Personalizar PWA</h2>
+          <div class="grid-2">
+            <div class="input-group">
+              <label>Nombre de la app</label>
+              <input type="text" id="pwa-nombre" />
+            </div>
+            <div class="input-group">
+              <label>Icono (emoji)</label>
+              <input type="text" id="pwa-icono" />
+            </div>
+          </div>
+          <div class="input-group">
+            <label>Color primario</label>
+            <input type="color" id="pwa-color" style="height: 44px;" />
+          </div>
+          <div class="input-group">
+            <label>Título del hero</label>
+            <input type="text" id="pwa-hero-titulo" />
+          </div>
+          <div class="input-group">
+            <label>Subtítulo del hero</label>
+            <input type="text" id="pwa-hero-subtitulo" />
+          </div>
+          <button class="btn-primary" id="btn-guardar-pwa">Guardar Configuración</button>
         </div>
       </section>
-    </main>
-  </div>
 
-  <!-- ==================== MODALES ==================== -->
+      <!-- ========== DIAGNÓSTICO ========== -->
+      <section id="view-diagnostico" class="view">
+        <div class="card">
+          <h2 style="color: var(--primary); margin-bottom: 0.8rem;">🩺 Diagnóstico de sesión</h2>
+          <p style="color: var(--muted); font-size: 0.9rem; margin-bottom: 1rem;">
+            Muestra qué clientes ve el backend para tu usuario. Útil para verificar que el filtrado por gestor funciona.
+          </p>
+          <button class="btn-primary" onclick="ejecutarDiagnostico()">Ejecutar diagnóstico</button>
+          <pre id="diagnostico-output" style="margin-top: 1rem; background: #f8fafc; padding: 1rem; border-radius: 8px; font-size: 0.8rem; overflow-x: auto; white-space: pre-wrap;"></pre>
+        </div>
+      </section>
 
-  <!-- Modal Guagua -->
+    </div><!-- /main-content -->
+  </div><!-- /app -->
+
+  <!-- ========== MODAL GUAGUA ========== -->
   <div class="modal-overlay" id="modal-guagua">
     <div class="modal">
-      <div class="modal-header"><h3 id="modal-titulo-guagua">Guagua</h3><button class="btn-secondary" data-close-modal="modal-guagua">✕</button></div>
+      <div class="modal-header">
+        <h3 id="modal-titulo-guagua">Nueva Guagua</h3>
+        <button data-close-modal="modal-guagua">✕</button>
+      </div>
       <div class="modal-body">
-        <div class="aviso-edicion" id="g-aviso-edicion" style="display:none;">
-          ⚠️ Modo edición: los cambios se aplican a <strong>todas las fechas</strong> de esta guagua. Si eliminas una fecha con reservas, se cancelarán automáticamente y se notificará a los clientes.
+        <div id="g-aviso-edicion" style="display:none; background:#fef3c7; color:#92400e; padding:0.5rem; border-radius:6px; font-size:0.85rem;">
+          Estás editando una guagua existente. Si cambias la placa, se actualizarán las reservas asociadas.
         </div>
         <input type="hidden" id="g-id" />
-        <div class="field"><label>Placa (ID Único)</label><input type="text" id="g-placa" placeholder="Ej: A33" /></div>
-
-        <div class="field"><label>Foto de la Guagua (Opcional)</label>
-          <input type="file" id="g-foto-file" accept="image/*" onchange="procesarFotoGuagua(this)" />
-          <div style="margin-top: 0.5rem;"><img id="g-foto-preview" src="" style="width: 100%; max-height: 120px; object-fit: cover; border-radius: 8px; display: none;" /></div>
-        </div>
-
-        <div class="row-2">
-          <div class="field"><label>Origen</label><select id="g-origen"></select></div>
-          <div class="field"><label>Destino</label><select id="g-destino"></select></div>
-        </div>
-
-        <div class="row-2">
-          <div class="field"><label>Precio</label><input type="number" id="g-precio" /></div>
-          <div class="field"><label>Moneda</label><select id="g-moneda"><option value="CUP">CUP</option><option value="MLC">MLC</option></select></div>
-        </div>
-
-        <div class="row-2">
-          <div class="field"><label>Hora Salida</label><input type="time" id="g-salida" /></div>
-          <div class="field"><label>Duración (Horas)</label><input type="number" id="g-duracion" value="2" step="0.5" /></div>
-        </div>
-
-        <div class="row-2">
-          <div class="field"><label>Asientos</label><input type="number" id="g-asientos" /></div>
-          <div class="field"><label>Estado</label>
-            <select id="g-estado" onchange="toggleMotivoTaller()">
-              <option value="funcionamiento">En Funcionamiento</option>
-              <option value="taller">En el Taller</option>
-              <option value="ruta">En Ruta (Auto)</option>
+        <div class="grid-2">
+          <div class="input-group">
+            <label>Placa *</label>
+            <input type="text" id="g-placa" />
+          </div>
+          <div class="input-group">
+            <label>Estado</label>
+            <select id="g-estado">
+              <option value="funcionamiento">Funcionamiento</option>
+              <option value="taller">Taller</option>
             </select>
           </div>
         </div>
+        <div id="g-motivo-taller-div" style="display:none;" class="input-group">
+          <label>Motivo de taller</label>
+          <input type="text" id="g-motivo-taller" />
+        </div>
+        <div class="grid-2">
+          <div class="input-group">
+            <label>Origen</label>
+            <select id="g-origen"></select>
+          </div>
+          <div class="input-group">
+            <label>Destino</label>
+            <select id="g-destino"></select>
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="input-group">
+            <label>Precio</label>
+            <input type="number" id="g-precio" />
+          </div>
+          <div class="input-group">
+            <label>Moneda</label>
+            <select id="g-moneda">
+              <option value="CUP">CUP</option>
+              <option value="MLC">MLC</option>
+            </select>
+          </div>
+          <div class="input-group">
+            <label>Asientos</label>
+            <input type="number" id="g-asientos" />
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="input-group">
+            <label>Hora de salida</label>
+            <input type="time" id="g-salida" />
+          </div>
+          <div class="input-group">
+            <label>Duración (horas)</label>
+            <input type="number" id="g-duracion" step="0.5" />
+          </div>
+        </div>
 
-        <div class="field" id="g-motivo-taller-div" style="display: none;"><label>Motivo del Taller</label><input type="text" id="g-motivo-taller" /></div>
-
-        <div class="field"><label>Tipo de Programación</label>
-          <select id="g-tipo-programacion" onchange="toggleTipoProgramacion()">
-            <option value="unico">Día(s) Específico(s)</option>
-            <option value="recurrente">Recurrente (Ej: Todos los Jueves)</option>
+        <div class="input-group">
+          <label>Tipo de programación</label>
+          <select id="g-tipo-programacion">
+            <option value="unico">Fechas específicas</option>
+            <option value="recurrente">Recurrente (días de la semana)</option>
           </select>
         </div>
 
-        <div id="programacion-unica" class="field"><label>Fechas (Separadas por coma, formato YYYY-MM-DD)</label><input type="text" id="g-fechas-unicas" placeholder="Ej: 2024-11-15, 2024-11-22" /></div>
+        <div id="programacion-unica" class="input-group">
+          <label>Fechas (separadas por coma, formato YYYY-MM-DD)</label>
+          <textarea id="g-fechas-unicas" rows="3" placeholder="2026-01-15, 2026-01-20"></textarea>
+        </div>
 
-        <div id="programacion-recurrente" style="display: none;">
-          <label>Días de la semana</label>
-          <div class="dias-semana">
-            <label class="dia-check"><input type="checkbox" value="1" class="dia-rec"> Lunes</label>
-            <label class="dia-check"><input type="checkbox" value="2" class="dia-rec"> Martes</label>
-            <label class="dia-check"><input type="checkbox" value="3" class="dia-rec"> Miércoles</label>
-            <label class="dia-check"><input type="checkbox" value="4" class="dia-rec"> Jueves</label>
-            <label class="dia-check"><input type="checkbox" value="5" class="dia-rec"> Viernes</label>
-            <label class="dia-check"><input type="checkbox" value="6" class="dia-rec"> Sábado</label>
-            <label class="dia-check"><input type="checkbox" value="0" class="dia-rec"> Domingo</label>
+        <div id="programacion-recurrente" style="display:none;">
+          <label style="font-size: 0.8rem; font-weight: 700; color: var(--muted); margin-bottom: 0.3rem; display: block;">Días de la semana</label>
+          <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+            <label><input type="checkbox" class="dia-rec" value="0" /> Dom</label>
+            <label><input type="checkbox" class="dia-rec" value="1" /> Lun</label>
+            <label><input type="checkbox" class="dia-rec" value="2" /> Mar</label>
+            <label><input type="checkbox" class="dia-rec" value="3" /> Mié</label>
+            <label><input type="checkbox" class="dia-rec" value="4" /> Jue</label>
+            <label><input type="checkbox" class="dia-rec" value="5" /> Vie</label>
+            <label><input type="checkbox" class="dia-rec" value="6" /> Sáb</label>
           </div>
-          <p style="font-size: 0.8rem; color: var(--muted); margin-top: 0.5rem;">Se generarán los viajes para los próximos 3 meses (incluyendo hoy si coincide).</p>
+        </div>
+
+        <div class="input-group">
+          <label>Imagen (URL o base64)</label>
+          <input type="text" id="g-imagen" placeholder="https://..." />
+          <img id="g-foto-preview" style="display:none; max-width: 100%; margin-top: 0.5rem; border-radius: 8px;" />
         </div>
       </div>
       <div class="modal-footer">
@@ -274,47 +570,36 @@
     </div>
   </div>
 
-  <!-- Modal Chofer -->
+  <!-- ========== MODAL CHOFER ========== -->
   <div class="modal-overlay" id="modal-chofer">
     <div class="modal">
-      <div class="modal-header"><h3 id="modal-titulo-chofer">Chofer</h3><button class="btn-secondary" data-close-modal="modal-chofer">✕</button></div>
+      <div class="modal-header">
+        <h3 id="modal-titulo-chofer">Nuevo Chofer</h3>
+        <button data-close-modal="modal-chofer">✕</button>
+      </div>
       <div class="modal-body">
-        <input type="hidden" id="c-id-chofer" />
-        <div style="text-align: center;">
-          <img id="c-foto-preview" class="chofer-foto" src="https://cdn-icons-png.flaticon.com/512/149/149071.png" onclick="document.getElementById('c-foto-file').click()" />
-          <input type="file" id="c-foto-file" accept="image/*" style="display: none;" onchange="procesarFotoChofer(this)" />
-          <p style="font-size: 0.7rem; color: var(--muted);">Toca la imagen para cambiarla</p>
+        <input type="hidden" id="chofer-id" />
+        <div class="input-group">
+          <label>Nombre</label>
+          <input type="text" id="chofer-nombre" />
         </div>
-        <div class="field"><label>Nombre y Apellidos</label><input type="text" id="c-nombre-chofer" /></div>
-        <div class="field"><label>Carnet de Identidad</label><input type="text" id="c-carnet" /></div>
-        <div class="field"><label>Teléfono</label><input type="tel" id="c-telefono" /></div>
-
-        <div class="field"><label>Asignación de Trabajo</label>
-          <select id="c-tipo-asignacion" onchange="toggleAsignacionChofer()">
-            <option value="ninguna">Sin Asignación</option>
-            <option value="por_ruta">Asignar primero una Ruta</option>
-            <option value="por_guagua">Asignar primero una Guagua</option>
-          </select>
+        <div class="grid-2">
+          <div class="input-group">
+            <label>Teléfono</label>
+            <input type="tel" id="chofer-telefono" />
+          </div>
+          <div class="input-group">
+            <label>CI</label>
+            <input type="text" id="chofer-ci" />
+          </div>
         </div>
-
-        <div id="asignacion-por-ruta" style="display: none;">
-          <div class="field"><label>Selecciona la Ruta</label><select id="c-select-ruta" onchange="cargarGuaguasDeRuta()"></select></div>
-          <div class="field"><label>Guaguas que cubren esa Ruta</label><select id="c-select-guagua-ruta"></select></div>
+        <div class="input-group">
+          <label>Licencia</label>
+          <input type="text" id="chofer-licencia" />
         </div>
-
-        <div id="asignacion-por-guagua" style="display: none;">
-          <div class="field"><label>Selecciona la Guagua</label><select id="c-select-guagua" onchange="cargarRutasDeGuagua()"></select></div>
-          <div class="field"><label>Rutas que cubre esa Guagua</label><select id="c-select-ruta-guagua"></select></div>
-        </div>
-
-        <div class="field"><label>Estado del Chofer</label>
-          <select id="c-estado">
-            <option value="trabajando">Trabajando</option>
-            <option value="descanso">Descanso</option>
-            <option value="vacaciones">Vacaciones</option>
-            <option value="enfermo">Enfermo</option>
-            <option value="en_ruta">En Ruta (Auto)</option>
-          </select>
+        <div class="input-group">
+          <label>Guagua asignada (placa)</label>
+          <input type="text" id="chofer-guagua" />
         </div>
       </div>
       <div class="modal-footer">
@@ -324,16 +609,31 @@
     </div>
   </div>
 
-  <!-- Modal Cliente -->
+  <!-- ========== MODAL CLIENTE ========== -->
   <div class="modal-overlay" id="modal-cliente">
     <div class="modal">
-      <div class="modal-header"><h3 id="modal-cliente-titulo">Cliente PWA</h3><button class="btn-secondary" data-close-modal="modal-cliente">✕</button></div>
+      <div class="modal-header">
+        <h3 id="modal-titulo-cliente">Nuevo Cliente</h3>
+        <button data-close-modal="modal-cliente">✕</button>
+      </div>
       <div class="modal-body">
-        <input type="hidden" id="cli-id" />
-        <div class="field"><label>Nombre Completo</label><input type="text" id="cli-nombre" /></div>
-        <div class="field"><label>Correo Electrónico</label><input type="email" id="cli-email" /></div>
-        <div class="field"><label>Contraseña</label><input type="text" id="cli-password" /></div>
-        <div class="field"><label>Gestor Asignado</label><select id="cli-gestor"></select></div>
+        <input type="hidden" id="cliente-id" />
+        <div class="input-group">
+          <label>Nombre</label>
+          <input type="text" id="cliente-nombre" />
+        </div>
+        <div class="input-group">
+          <label>Email</label>
+          <input type="email" id="cliente-email" />
+        </div>
+        <div class="input-group">
+          <label>Teléfono</label>
+          <input type="tel" id="cliente-telefono" />
+        </div>
+        <div class="input-group" id="cliente-gestor-group" style="display:none;">
+          <label>Gestor asignado</label>
+          <select id="cliente-gestor"></select>
+        </div>
       </div>
       <div class="modal-footer">
         <button class="btn-secondary" data-close-modal="modal-cliente">Cancelar</button>
@@ -342,19 +642,32 @@
     </div>
   </div>
 
-  <!-- Modal Credencial -->
+  <!-- ========== MODAL CREDENCIAL ========== -->
   <div class="modal-overlay" id="modal-credencial">
     <div class="modal">
-      <div class="modal-header"><h3 id="modal-credencial-titulo">Staff</h3><button class="btn-secondary" data-close-modal="modal-credencial">✕</button></div>
+      <div class="modal-header">
+        <h3>Nueva Credencial</h3>
+        <button data-close-modal="modal-credencial">✕</button>
+      </div>
       <div class="modal-body">
-        <input type="hidden" id="cr-id" />
-        <div class="field"><label>Nombre Completo</label><input type="text" id="cr-nombre" /></div>
-        <div class="field"><label>Usuario</label><input type="text" id="cr-usuario" /></div>
-        <div class="field"><label>Contraseña</label><input type="text" id="cr-password" /></div>
-        <div class="field"><label>Rol</label>
-          <select id="cr-rol">
-            <option value="admin">Admin</option>
+        <div class="input-group">
+          <label>Nombre</label>
+          <input type="text" id="cred-nombre" />
+        </div>
+        <div class="input-group">
+          <label>Usuario</label>
+          <input type="text" id="cred-usuario" />
+        </div>
+        <div class="input-group">
+          <label>Contraseña</label>
+          <input type="password" id="cred-password" />
+        </div>
+        <div class="input-group">
+          <label>Rol</label>
+          <select id="cred-rol">
             <option value="gestor">Gestor</option>
+            <option value="admin">Admin</option>
+            <option value="auditor">Auditor</option>
             <option value="chofer">Chofer</option>
           </select>
         </div>
@@ -366,30 +679,165 @@
     </div>
   </div>
 
-  <!-- Modal Motivo Rechazo/Cancelación -->
+  <!-- ========== MODAL MOTIVO (rechazo/cancelación) ========== -->
   <div class="modal-overlay" id="modal-motivo">
     <div class="modal">
-      <div class="modal-header"><h3 id="modal-motivo-titulo">Motivo</h3><button class="btn-secondary" data-close-modal="modal-motivo">✕</button></div>
+      <div class="modal-header">
+        <h3 id="modal-motivo-titulo">Motivo</h3>
+        <button data-close-modal="modal-motivo">✕</button>
+      </div>
       <div class="modal-body">
         <input type="hidden" id="motivo-reserva-id" />
         <input type="hidden" id="motivo-accion" />
-        <div class="field">
-          <label>Escribe el motivo por el cual se realizará esta acción (El cliente lo verá):</label>
-          <textarea id="motivo-texto" rows="4" placeholder="Ej: La guagua sufrió una avería, no hay disponibilidad..."></textarea>
+        <div class="input-group">
+          <label>Escribe el motivo (el cliente lo verá)</label>
+          <textarea id="motivo-texto" rows="4"></textarea>
         </div>
       </div>
       <div class="modal-footer">
         <button class="btn-secondary" data-close-modal="modal-motivo">Cancelar</button>
-        <button class="btn-primary" onclick="confirmarCambioEstadoConMotivo()">Aceptar y Guardar</button>
+        <button class="btn-primary" onclick="confirmarCambioEstadoConMotivo()">Confirmar</button>
       </div>
     </div>
   </div>
 
-  <!-- Script de la librería QR (necesaria para el escáner) -->
-  <script src="https://unpkg.com/html5-qrcode"></script>
-  
-  <!-- Script principal con toda la lógica -->
-  <script src="admin.js"></script>
+  <!-- ========== SCRIPTS ========== -->
+  <script src="/permisos.js"></script>
+  <script src="/admin.js"></script>
 
+  <script>
+    // Funciones extra que admin.js no define pero admin.html necesita
+    // (se exponen aquí para no ensuciar admin.js)
+
+    // ---------- CHOFERES ----------
+    window.guardarChofer = async () => {
+      if (typeof requirePermiso === 'function' && !requirePermiso($('#chofer-id').value ? 'choferes.editar' : 'choferes.crear')) return;
+      const id = $('#chofer-id').value;
+      const body = {
+        nombre: $('#chofer-nombre').value.trim(),
+        telefono: $('#chofer-telefono').value.trim(),
+        ci: $('#chofer-ci').value.trim(),
+        licencia: $('#chofer-licencia').value.trim(),
+        guaguaId: $('#chofer-guagua').value.trim()
+      };
+      if (!body.nombre) return alert('El nombre es obligatorio');
+      try {
+        const url = id ? `/api/choferes/${id}` : '/api/choferes';
+        const method = id ? 'PUT' : 'POST';
+        const res = await apiFetch(url, { method, body: JSON.stringify(body) });
+        if (!res.ok) throw new Error();
+        $('#modal-chofer').classList.remove('open');
+        await cargarTodo();
+      } catch { alert('Error al guardar chofer'); }
+    };
+
+    // ---------- CLIENTES ----------
+    window.guardarCliente = async () => {
+      if (typeof requirePermiso === 'function' && !requirePermiso($('#cliente-id').value ? 'clientes.editar' : 'clientes.crear')) return;
+      const id = $('#cliente-id').value;
+      const body = {
+        nombre: $('#cliente-nombre').value.trim(),
+        email: $('#cliente-email').value.trim(),
+        telefono: $('#cliente-telefono').value.trim()
+      };
+      if (!body.nombre || !body.email) return alert('Nombre y email son obligatorios');
+      // Si es admin, puede asignar gestor
+      const gestorSel = $('#cliente-gestor');
+      if (gestorSel && gestorSel.value) body.gestorCodigo = gestorSel.value;
+      try {
+        const url = id ? `/api/usuarios/${id}` : '/api/usuarios';
+        const method = id ? 'PUT' : 'POST';
+        const res = await apiFetch(url, { method, body: JSON.stringify(body) });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || 'Error');
+        }
+        $('#modal-cliente').classList.remove('open');
+        await cargarTodo();
+      } catch (e) { alert(e.message || 'Error al guardar cliente'); }
+    };
+
+    // Abrir modal nuevo cliente
+    document.getElementById('btn-nuevo-cliente')?.addEventListener('click', () => {
+      if (typeof requirePermiso === 'function' && !requirePermiso('clientes.crear')) return;
+      $('#cliente-id').value = '';
+      $('#cliente-nombre').value = '';
+      $('#cliente-email').value = '';
+      $('#cliente-telefono').value = '';
+      const group = $('#cliente-gestor-group');
+      const sel = $('#cliente-gestor');
+      if (group && sel) {
+        if (typeof esGestorRestringido === 'function' && esGestorRestringido()) {
+          group.style.display = 'none'; // gestor no elige, se asigna solo
+        } else {
+          group.style.display = 'block';
+          sel.innerHTML = '<option value="">-- Sin asignar --</option>' +
+            (CREDENCIALES || []).filter(c => (c.rol || '').toLowerCase() === 'gestor')
+              .map(c => `<option value="${c.usuario}">${c.nombre || c.usuario} (${c.usuario})</option>`).join('');
+        }
+      }
+      $('#modal-titulo-cliente').textContent = 'Nuevo Cliente';
+      $('#modal-cliente').classList.add('open');
+    });
+
+    // Abrir modal nuevo chofer
+    document.getElementById('btn-nuevo-chofer')?.addEventListener('click', () => {
+      if (typeof requirePermiso === 'function' && !requirePermiso('choferes.crear')) return;
+      $('#chofer-id').value = '';
+      $('#chofer-nombre').value = '';
+      $('#chofer-telefono').value = '';
+      $('#chofer-ci').value = '';
+      $('#chofer-licencia').value = '';
+      $('#chofer-guagua').value = '';
+      $('#modal-titulo-chofer').textContent = 'Nuevo Chofer';
+      $('#modal-chofer').classList.add('open');
+    });
+
+    // ---------- CREDENCIALES ----------
+    window.guardarCredencial = async () => {
+      if (typeof requirePermiso === 'function' && !requirePermiso('credenciales.crear')) return;
+      const body = {
+        nombre: $('#cred-nombre').value.trim(),
+        usuario: $('#cred-usuario').value.trim(),
+        password: $('#cred-password').value,
+        rol: $('#cred-rol').value
+      };
+      if (!body.usuario || !body.password) return alert('Usuario y contraseña son obligatorios');
+      try {
+        const res = await apiFetch('/api/credenciales', { method: 'POST', body: JSON.stringify(body) });
+        if (!res.ok) throw new Error();
+        $('#modal-credencial').classList.remove('open');
+        await cargarTodo();
+      } catch { alert('Error al guardar credencial'); }
+    };
+
+    document.getElementById('btn-nueva-credencial')?.addEventListener('click', () => {
+      if (typeof requirePermiso === 'function' && !requirePermiso('credenciales.crear')) return;
+      $('#cred-nombre').value = '';
+      $('#cred-usuario').value = '';
+      $('#cred-password').value = '';
+      $('#cred-rol').value = 'gestor';
+      $('#modal-credencial').classList.add('open');
+    });
+
+    // ---------- DIAGNÓSTICO ----------
+    window.ejecutarDiagnostico = async () => {
+      const out = document.getElementById('diagnostico-output');
+      if (!out) return;
+      out.textContent = 'Ejecutando...';
+      try {
+        if (typeof window.diagnosticoSesion === 'function') {
+          const data = await window.diagnosticoSesion();
+          out.textContent = JSON.stringify(data, null, 2);
+        } else {
+          const res = await apiFetch('/api/diagnostico/sesion');
+          const data = await res.json();
+          out.textContent = JSON.stringify(data, null, 2);
+        }
+      } catch (e) {
+        out.textContent = 'Error: ' + e.message;
+      }
+    };
+  </script>
 </body>
 </html>
