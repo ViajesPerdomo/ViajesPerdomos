@@ -67,7 +67,7 @@
     /* --- HOME & BUSCADOR --- */
     .hero { background: var(--primary-dark); color: white; padding: 2rem 1rem 3.5rem; text-align: center; border-radius: var(--radius); margin-bottom: 2rem; position: relative; }
     .hero h1 { font-size: 1.8rem; margin-bottom: 0.5rem; }
-    
+
     .btn-refresh-icon { position: absolute; top: 1rem; right: 1rem; background: rgba(255,255,255,0.2); border: none; color: white; border-radius: 50%; width: 36px; height: 36px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; transition: transform 0.3s; }
     .btn-refresh-icon:hover { transform: rotate(180deg); background: rgba(255,255,255,0.3); }
 
@@ -126,11 +126,39 @@
     .modal-header button { background: none; border: none; color: white; cursor: pointer; font-size: 1rem; }
     .modal-body { padding: 1rem; display: flex; flex-direction: column; gap: 1rem; }
     .btn-confirm { background: var(--success); color: white; border: none; padding: 1rem; border-radius: 8px; font-weight: bold; cursor: pointer; }
-    .toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%) translateY(100px); background: var(--success); color: white; padding: 0.8rem 1.5rem; border-radius: 8px; font-weight: 700; opacity: 0; transition: 0.3s; z-index: 10000; }
+    .toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%) translateY(100px); background: var(--success); color: white; padding: 0.8rem 1.5rem; border-radius: 8px; font-weight: 700; opacity: 0; transition: 0.3s; z-index: 10000; max-width: 90vw; text-align: center; }
     .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
     .qr-modal-img { display: block; margin: 0 auto; width: 250px; height: 250px; }
 
     .empty-msg { grid-column: 1/-1; text-align: center; padding: 2rem; color: var(--muted); }
+
+    /* ✅ NUEVO: Banner de notificaciones push */
+    .push-banner {
+      background: linear-gradient(135deg, rgba(15,118,110,0.08), rgba(245,158,11,0.08));
+      border: 1px solid rgba(15,118,110,0.25);
+      border-radius: var(--radius);
+      padding: 0.9rem 1rem;
+      margin-bottom: 1rem;
+      display: none;
+      align-items: center;
+      gap: 0.8rem;
+    }
+    .push-banner.show { display: flex; }
+    .push-banner .push-icon { font-size: 1.6rem; flex-shrink: 0; }
+    .push-banner .push-text { flex: 1; font-size: 0.85rem; color: var(--text); }
+    .push-banner .push-text strong { display: block; color: var(--primary); font-size: 0.9rem; margin-bottom: 0.15rem; }
+    .push-banner .push-actions { display: flex; flex-direction: column; gap: 0.3rem; }
+    .push-banner button {
+      border: none; border-radius: 8px; padding: 0.4rem 0.8rem;
+      font-weight: 700; font-size: 0.8rem; cursor: pointer; white-space: nowrap;
+    }
+    .push-banner .btn-push-activar { background: var(--primary); color: white; }
+    .push-banner .btn-push-cerrar { background: transparent; color: var(--muted); font-size: 0.75rem; text-decoration: underline; }
+
+    .push-estado { font-size: 0.8rem; margin-top: 0.5rem; padding: 0.5rem; border-radius: 6px; }
+    .push-estado.activo { background: #dcfce7; color: #166534; }
+    .push-estado.inactivo { background: #fef3c7; color: #92400e; }
+    .push-estado.error { background: #fee2e2; color: #991b1b; }
 
     @media (min-width: 768px) {
       #sidebar { transform: translateX(0); }
@@ -210,6 +238,19 @@
       </header>
 
       <section id="view-home" class="view active">
+        <!-- ✅ NUEVO: Banner para invitar a activar notificaciones (no pide permiso solo) -->
+        <div class="push-banner" id="pushBannerHome">
+          <div class="push-icon">🔔</div>
+          <div class="push-text">
+            <strong>Activa las notificaciones</strong>
+            Entérate al instante cuando confirmen o cancelen tu reserva.
+          </div>
+          <div class="push-actions">
+            <button class="btn-push-activar" id="btnPushActivarHome">Activar</button>
+            <button class="btn-push-cerrar" id="btnPushCerrarHome">Ahora no</button>
+          </div>
+        </div>
+
         <div class="hero">
           <button onclick="refrescarDatos()" class="btn-refresh-icon" title="Actualizar viajes">
             🔄
@@ -279,6 +320,16 @@
             <input type="password" id="perfil-password" />
           </div>
           <button class="btn-main" id="btn-guardar-perfil">Guardar Cambios</button>
+        </div>
+
+        <!-- ✅ NUEVO: Sección de notificaciones en el perfil -->
+        <div class="card">
+          <h2 style="color: var(--primary); margin-bottom: 1rem;">🔔 Notificaciones</h2>
+          <p style="color: var(--muted); font-size: 0.9rem; margin-bottom: 1rem;">
+            Activa las notificaciones push para recibir avisos de tus reservas aunque tengas la app cerrada.
+          </p>
+          <button class="btn-main" id="btn-activar-push">🔔 Activar notificaciones</button>
+          <div class="push-estado" id="pushEstado"></div>
         </div>
       </section>
 
@@ -364,10 +415,16 @@
 
   <script>
     // ==========================================
+    // ✅ NUEVO: CONFIGURACIÓN VAPID
+    // Reemplaza con tu clave PÚBLICA VAPID (la misma del servidor)
+    // ==========================================
+    const VAPID_PUBLIC_KEY = 'oMIjElOU2CW9OiToHg4ve3hxBD1TzUrV4Uxzy-Xk-Tk';
+
+    // ==========================================
     // ESTADO GLOBAL
     // ==========================================
-    let GUAGUAS_AGRUPADAS = [];   
-    let GUAGUAS_PLANAS = [];      
+    let GUAGUAS_AGRUPADAS = [];
+    let GUAGUAS_PLANAS = [];
     let USER = null;
     let isRegisterMode = false;
     let viajeSeleccionado = null;
@@ -414,7 +471,159 @@
     }
 
     // ==========================================
-    // FUNCIÓN REFRESCAR (Para Inicio)
+    // ✅ NUEVO: HELPERS WEB PUSH
+    // ==========================================
+    function urlBase64ToUint8Array(base64String) {
+      const padding = '='.repeat((4 - base64String.length % 4) % 4);
+      const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+      const rawData = window.atob(base64);
+      const outputArray = new Uint8Array(rawData.length);
+      for (let i = 0; i < rawData.length; ++i) {
+        outputArray[i] = rawData.charCodeAt(i);
+      }
+      return outputArray;
+    }
+
+    function soportaWebPush() {
+      return ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
+    }
+
+    function esIOS() {
+      return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+             (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    }
+
+    function estaEnStandalone() {
+      return window.matchMedia('(display-mode: standalone)').matches ||
+             window.navigator.standalone === true;
+    }
+
+    async function actualizarEstadoPushUI() {
+      const estadoDiv = $('#pushEstado');
+      if (!estadoDiv) return;
+
+      if (!soportaWebPush()) {
+        estadoDiv.className = 'push-estado error';
+        estadoDiv.textContent = '❌ Tu navegador no soporta notificaciones push.';
+        return;
+      }
+
+      if (esIOS() && !estaEnStandalone()) {
+        estadoDiv.className = 'push-estado inactivo';
+        estadoDiv.innerHTML = '⚠️ En iPhone/iPad debes <strong>instalar la app en la pantalla de inicio</strong> (menú Compartir → Añadir a inicio) y abrirla desde ahí para activar las notificaciones.';
+        return;
+      }
+
+      if (Notification.permission === 'denied') {
+        estadoDiv.className = 'push-estado error';
+        estadoDiv.textContent = '❌ Has bloqueado las notificaciones. Actívalas desde los ajustes del navegador.';
+        return;
+      }
+
+      const registration = await navigator.serviceWorker.ready;
+      const sub = await registration.pushManager.getSubscription();
+
+      if (sub) {
+        estadoDiv.className = 'push-estado activo';
+        estadoDiv.textContent = '✅ Notificaciones activadas. Recibirás avisos de tus reservas.';
+      } else {
+        estadoDiv.className = 'push-estado inactivo';
+        estadoDiv.textContent = '🔔 Notificaciones desactivadas. Pulsa el botón para activarlas.';
+      }
+    }
+
+    async function suscribirAWebPush() {
+      if (!soportaWebPush()) {
+        mostrarToast('Tu navegador no soporta notificaciones push', 'error');
+        return false;
+      }
+
+      if (esIOS() && !estaEnStandalone()) {
+        mostrarToast('En iPhone debes instalar la app en pantalla de inicio primero', 'error');
+        return false;
+      }
+
+      if (!VAPID_PUBLIC_KEY || VAPID_PUBLIC_KEY === 'TU_CLAVE_PUBLICA_VAPID_AQUI') {
+        mostrarToast('Falta configurar la clave VAPID pública en el código', 'error');
+        return false;
+      }
+
+      try {
+        const permiso = await Notification.requestPermission();
+        if (permiso !== 'granted') {
+          mostrarToast('Permiso de notificaciones denegado', 'error');
+          await actualizarEstadoPushUI();
+          return false;
+        }
+
+        const registration = await navigator.serviceWorker.ready;
+        let sub = await registration.pushManager.getSubscription();
+
+        if (!sub) {
+          sub = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+          });
+        }
+
+        const res = await fetch('/api/push/suscribir', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: USER.email, suscripcion: sub })
+        });
+
+        if (!res.ok) throw new Error('Error del servidor');
+
+        mostrarToast('¡Notificaciones activadas!');
+        await actualizarEstadoPushUI();
+        ocultarBannerPush();
+        return true;
+      } catch (error) {
+        console.error('Error al suscribir push:', error);
+        mostrarToast('No se pudieron activar las notificaciones', 'error');
+        return false;
+      }
+    }
+
+    async function sincronizarSuscripcionAlLogin() {
+      // Si el usuario ya tenía una suscripción push activa, la reenviamos al backend
+      // (por si cambió de dispositivo, se borró la BD, etc.)
+      if (!soportaWebPush() || !USER) return;
+      try {
+        const registration = await navigator.serviceWorker.ready;
+        const sub = await registration.pushManager.getSubscription();
+        if (sub) {
+          await fetch('/api/push/suscribir', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: USER.email, suscripcion: sub })
+          });
+        }
+      } catch (e) {
+        console.warn('No se pudo sincronizar suscripción:', e);
+      }
+    }
+
+    function mostrarBannerPush() {
+      // Mostrar banner solo si no está suscrito, no ha cerrado antes, y no está bloqueado
+      if (!soportaWebPush() || !USER) return;
+      if (Notification.permission === 'denied') return;
+      if (esIOS() && !estaEnStandalone()) return;
+
+      const cerrado = localStorage.getItem('vp_push_banner_cerrado');
+      if (cerrado === 'true') return;
+
+      const banner = $('#pushBannerHome');
+      if (banner) banner.classList.add('show');
+    }
+
+    function ocultarBannerPush() {
+      const banner = $('#pushBannerHome');
+      if (banner) banner.classList.remove('show');
+    }
+
+    // ==========================================
+    // FUNCIÓN REFRESCAR
     // ==========================================
     async function refrescarDatos() {
       mostrarToast('Actualizando viajes...', 'success');
@@ -422,7 +631,7 @@
     }
 
     // ==========================================
-    // APLANAR GUAGUAS (modelo nuevo → filas)
+    // APLANAR GUAGUAS
     // ==========================================
     function aplanarGuaguas() {
       const filas = [];
@@ -596,6 +805,7 @@
       $('#login-screen').classList.add('active');
       $('#sidebar').classList.remove('open');
       $('#sidebar-overlay').classList.remove('active');
+      ocultarBannerPush();
       mostrarToast('Sesión cerrada');
     });
 
@@ -627,6 +837,8 @@
         if (targetId === 'view-perfil') {
           $('#perfil-nombre').value = USER.nombre;
           $('#perfil-email').value = USER.email;
+          // ✅ NUEVO: actualizar estado push al entrar al perfil
+          actualizarEstadoPushUI();
         }
       });
     });
@@ -640,6 +852,11 @@
       $('#user-display').textContent = `Hola, ${USER.nombre}`;
       await cargarConfiguracionPWA();
       await cargarGuaguas();
+
+      // ✅ NUEVO: sincronizar suscripción existente y mostrar banner
+      await sincronizarSuscripcionAlLogin();
+      await actualizarEstadoPushUI();
+      mostrarBannerPush();
     }
 
     async function cargarGuaguas() {
@@ -759,7 +976,7 @@
     });
 
     // ==========================================
-    // RENDER DE VIAJES (Lógica Combinada)
+    // RENDER DE VIAJES
     // ==========================================
     function renderGuaguas() {
       const grid = $('#trips-grid');
@@ -798,8 +1015,8 @@
       if (chipActivo === 'manana') lista = lista.filter(v => v.fecha === manana);
       if (chipActivo === 'semana') lista = lista.filter(v => v.fecha >= hoy && v.fecha <= enUnaSemana);
 
-      const isFiltrandoFechas = (searchMode === 'rango') || 
-                                (searchMode === 'especifica' && fechaUnica) || 
+      const isFiltrandoFechas = (searchMode === 'rango') ||
+                                (searchMode === 'especifica' && fechaUnica) ||
                                 (chipActivo !== 'all');
 
       if (!isFiltrandoFechas) {
@@ -929,7 +1146,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             nombre: USER.nombre,
-            email: emailLimpio, 
+            email: emailLimpio,
             gestorCodigo: USER.gestorCodigo,
             ci, telefono,
             guaguaId: viajeSeleccionado.placa,
@@ -956,14 +1173,14 @@
     async function cargarMisReservas(mostrarAviso = false) {
       const contenedor = $('#lista-reservas');
       contenedor.innerHTML = '<p>Actualizando reservas...</p>';
-      
+
       if (mostrarAviso) mostrarToast('Actualizando reservas...', 'success');
 
       try {
         const res = await fetch('/api/reservas');
         if (!res.ok) throw new Error();
         const todas = await res.json();
-        
+
         const misReservas = todas.filter(r => r.email.toLowerCase().trim() === USER.email.toLowerCase().trim());
 
         if (misReservas.length === 0) {
@@ -1104,6 +1321,18 @@
       } catch {
         mostrarToast('No se pudo enviar la valoración', 'error');
       }
+    });
+
+    // ==========================================
+    // ✅ NUEVO: LISTENERS DE NOTIFICACIONES PUSH
+    // ==========================================
+    $('#btn-activar-push').addEventListener('click', suscribirAWebPush);
+
+    $('#btnPushActivarHome').addEventListener('click', suscribirAWebPush);
+
+    $('#btnPushCerrarHome').addEventListener('click', () => {
+      localStorage.setItem('vp_push_banner_cerrado', 'true');
+      ocultarBannerPush();
     });
 
     // ==========================================
