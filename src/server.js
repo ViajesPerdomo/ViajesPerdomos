@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import webpush from 'web-push';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -19,9 +20,24 @@ const GITHUB_OWNER  = process.env.GITHUB_OWNER;
 const GITHUB_REPO   = process.env.GITHUB_REPO;
 const GITHUB_BRANCH = process.env.GITHUB_BRANCH || 'main';
 
+// ==========================================
+// CONFIGURACIÓN WEB PUSH (VAPID)
+// ==========================================
+const VAPID_PUBLIC  = process.env.VAPID_PUBLIC_KEY;
+const VAPID_PRIVATE = process.env.VAPID_PRIVATE_KEY;
+const VAPID_EMAIL   = process.env.VAPID_EMAIL || 'mailto:admin@perdomos.com';
+
+if (VAPID_PUBLIC && VAPID_PRIVATE) {
+  webpush.setVapidDetails(VAPID_EMAIL, VAPID_PUBLIC, VAPID_PRIVATE);
+  console.log('✅ Web Push configurado con VAPID.');
+} else {
+  console.warn('⚠️ VAPID no configurado. Los push no funcionarán hasta añadir VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY en Render.');
+}
+
 const cache = {
   guaguas: null, reservas: null, usuarios: null, credenciales: null, config: null,
-  valoraciones: null, origenes: null, destinos: null, choferes: null, notificaciones: null
+  valoraciones: null, origenes: null, destinos: null, choferes: null, notificaciones: null,
+  push_suscripciones: null
 };
 
 // ==========================================
@@ -84,30 +100,63 @@ async function guardarJSON(nombreArchivo, contenidoJSON, shaExistente = null) {
 }
 
 // ==========================================
+// HELPER: ENVIAR PUSH A UN USUARIO
 // ==========================================
-// DESCARGA DE APK (desde la raíz del proyecto)
+/**
+ * Envía una notificación push a todas las suscripciones de un email.
+ * Limpia automáticamente las suscripciones expiradas (404/410).
+ */
+async function enviarPushAUsuario(email, payload) {
+  if (!VAPID_PUBLIC || !VAPID_PRIVATE) return; // Sin VAPID, no hacer nada
+  if (!email) return;
+
+  const emailNorm = String(email).toLowerCase().trim();
+  const data = await leerJSON('push_suscripciones', true);
+  if (!data || !Array.isArray(data.data)) return;
+
+  const suscripciones = data.data.filter(s => String(s.email).toLowerCase().trim() === emailNorm);
+  if (suscripciones.length === 0) return;
+
+  let listaActualizada = [...data.data];
+  let huboCambios = false;
+
+  for (const sub of suscripciones) {
+    try {
+      await webpush.sendNotification(sub.suscripcion, JSON.stringify(payload));
+      console.log(`📨 Push enviado a ${emailNorm}`);
+    } catch (err) {
+      // 404 / 410 → suscripción inválida, eliminar
+      if (err.statusCode === 404 || err.statusCode === 410) {
+        console.log(`🧹 Suscripción expirada eliminada: ${emailNorm}`);
+        listaActualizada = listaActualizada.filter(s => s.endpoint !== sub.endpoint);
+        huboCambios = true;
+      } else {
+        console.warn(`⚠️ Error push a ${emailNorm}:`, err.statusCode || err.message);
+      }
+    }
+  }
+
+  if (huboCambios) {
+    await guardarJSON('push_suscripciones', listaActualizada, data.sha);
+  }
+}
+
+// ==========================================
+// DESCARGA DE APK
 // ==========================================
 import fs from 'fs';
-
-// __dirname está en /src, el APK está en la raíz, así que subimos un nivel
 const APK_PATH = path.join(__dirname, '..', 'app.apk');
 
 app.get('/descargar-apk', (req, res) => {
-  // Verificamos si el archivo existe antes de intentar descargarlo
   if (!fs.existsSync(APK_PATH)) {
     console.error('❌ APK no encontrado en:', APK_PATH);
     return res.status(404).json({ error: 'APK no disponible. Contacta al administrador.' });
   }
-  
   console.log('📦 Sirviendo APK desde:', APK_PATH);
-  
-  // res.download fuerza la descarga con el nombre "Perdomos.apk"
   res.download(APK_PATH, 'Perdomos.apk', (err) => {
     if (err) {
       console.error('❌ Error al descargar APK:', err.message);
-      if (!res.headersSent) {
-        res.status(500).json({ error: 'Error al descargar el APK.' });
-      }
+      if (!res.headersSent) res.status(500).json({ error: 'Error al descargar el APK.' });
     }
   });
 });
@@ -171,6 +220,7 @@ async function inicializarDatos() {
     if (!await leerJSON('destinos'))         await guardarJSON('destinos', ['La Habana', 'Santiago de Cuba', 'Varadero', 'Holguín', 'Trinidad']);
     if (!await leerJSON('choferes'))         await guardarJSON('choferes', []);
     if (!await leerJSON('notificaciones'))   await guardarJSON('notificaciones', []);
+    if (!await leerJSON('push_suscripciones')) await guardarJSON('push_suscripciones', []);
 
     let configData = await leerJSON('config');
     if (!configData) {
@@ -570,7 +620,7 @@ app.post('/api/reservas', async (req, res) => {
     await guardarJSON('reservas', reservas, reservasData?.sha);
     await guardarJSON('guaguas', guaguas, guaguasData.sha);
 
-    // ✅ CREAR NOTIFICACIÓN AUTOMÁTICA PARA EL ADMIN
+    // ✅ NOTIFICACIÓN INTERNA PARA EL ADMIN
     const notifsData = await leerJSON('notificaciones', true);
     const notifs = notifsData ? notifsData.data : [];
     notifs.push({
@@ -585,6 +635,14 @@ app.post('/api/reservas', async (req, res) => {
       informada: false
     });
     await guardarJSON('notificaciones', notifs, notifsData?.sha);
+
+    // ✅ PUSH AL CLIENTE: confirmación de reserva creada
+    enviarPushAUsuario(nuevaReserva.email, {
+      title: '✅ Reserva recibida',
+      body: `Tu reserva ${nuevaReserva.codigo} para ${guagua.origen} → ${guagua.destino} está pendiente de confirmación.`,
+      url: '/cliente.html',
+      icon: '/favicon.ico'
+    }).catch(e => console.warn('Push cliente falló:', e.message));
 
     res.status(201).json(nuevaReserva);
   } catch (error) {
@@ -621,7 +679,41 @@ app.put('/api/reservas/:id', async (req, res) => {
 
     reservas[index] = { ...reservas[index], ...req.body };
     await guardarJSON('reservas', reservas, reservasData.sha);
-    res.json(reservas[index]);
+
+    // ✅ PUSH AL CLIENTE SEGÚN NUEVO ESTADO
+    const reservaActualizada = reservas[index];
+    const mensajesPush = {
+      confirmada: {
+        title: '✅ Reserva confirmada',
+        body: `Tu reserva ${reservaActualizada.codigo} fue confirmada. ¡Buen viaje!`
+      },
+      cancelada: {
+        title: '❌ Reserva cancelada',
+        body: `Tu reserva ${reservaActualizada.codigo} fue cancelada.`
+      },
+      cancelada_admin: {
+        title: '🚫 Reserva cancelada por el administrador',
+        body: `Tu reserva ${reservaActualizada.codigo} fue cancelada. Motivo: ${reservaActualizada.motivoCancelacion || 'No especificado'}.`
+      },
+      rechazada: {
+        title: '❌ Reserva rechazada',
+        body: `Tu reserva ${reservaActualizada.codigo} fue rechazada. Motivo: ${reservaActualizada.motivoCancelacion || 'No especificado'}.`
+      },
+      completada: {
+        title: '🎉 Viaje completado',
+        body: `Gracias por viajar con Perdomos. ¡Esperamos verte pronto!`
+      }
+    };
+
+    if (estadoNuevo && mensajesPush[estadoNuevo] && estadoNuevo !== estadoAnterior) {
+      enviarPushAUsuario(reservaActualizada.email, {
+        ...mensajesPush[estadoNuevo],
+        url: '/cliente.html',
+        icon: '/favicon.ico'
+      }).catch(e => console.warn('Push estado falló:', e.message));
+    }
+
+    res.json(reservaActualizada);
   } catch (error) {
     console.error('PUT /api/reservas/:id', error);
     res.status(500).json({ error: 'Error al actualizar reserva' });
@@ -710,6 +802,17 @@ app.post('/api/notificaciones', async (req, res) => {
   };
   lista.push(nueva);
   await guardarJSON('notificaciones', lista, actual?.sha);
+
+  // ✅ PUSH AL CLIENTE si la notificación tiene email
+  if (nueva.email) {
+    enviarPushAUsuario(nueva.email, {
+      title: nueva.tipo === 'nueva_reserva' ? '🎫 Nueva reserva' : '🔔 Notificación',
+      body: nueva.mensaje,
+      url: '/cliente.html',
+      icon: '/favicon.ico'
+    }).catch(e => console.warn('Push notif falló:', e.message));
+  }
+
   res.status(201).json(nueva);
 });
 
@@ -728,6 +831,90 @@ app.delete('/api/notificaciones/:id', async (req, res) => {
   const lista = actual ? actual.data.filter(n => n.id !== req.params.id) : [];
   await guardarJSON('notificaciones', lista, actual?.sha);
   res.json({ ok: true });
+});
+
+// ==========================================
+// ENDPOINTS: WEB PUSH (SUSCRIPCIÓN Y ENVÍO MANUAL)
+// ==========================================
+/**
+ * POST /api/push/suscribir
+ * Body: { email, suscripcion }
+ * Guarda (o reemplaza) la suscripción push del usuario.
+ */
+app.post('/api/push/suscribir', async (req, res) => {
+  try {
+    const { email, suscripcion } = req.body;
+    if (!email || !suscripcion || !suscripcion.endpoint) {
+      return res.status(400).json({ error: 'Faltan datos: email y suscripcion.endpoint son obligatorios' });
+    }
+
+    const data = await leerJSON('push_suscripciones', true);
+    const lista = data ? data.data : [];
+    const sha = data ? data.sha : null;
+
+    // Eliminar suscripciones del mismo endpoint (actualización) y del mismo email
+    const filtrada = lista.filter(s => s.endpoint !== suscripcion.endpoint);
+
+    filtrada.push({
+      email: String(email).toLowerCase().trim(),
+      endpoint: suscripcion.endpoint,
+      suscripcion,
+      createdAt: new Date().toISOString()
+    });
+
+    await guardarJSON('push_suscripciones', filtrada, sha);
+    console.log(`✅ Suscripción push guardada para ${email}`);
+    res.status(201).json({ ok: true });
+  } catch (error) {
+    console.error('POST /api/push/suscribir', error);
+    res.status(500).json({ error: 'Error al guardar suscripción' });
+  }
+});
+
+/**
+ * POST /api/push/enviar
+ * Body: { email, titulo, cuerpo, url? }
+ * Envía una notificación push manual a un usuario.
+ */
+app.post('/api/push/enviar', async (req, res) => {
+  try {
+    const { email, titulo, cuerpo, url } = req.body;
+    if (!email || !titulo || !cuerpo) {
+      return res.status(400).json({ error: 'Faltan datos: email, titulo y cuerpo son obligatorios' });
+    }
+    if (!VAPID_PUBLIC || !VAPID_PRIVATE) {
+      return res.status(500).json({ error: 'VAPID no configurado en el servidor' });
+    }
+
+    await enviarPushAUsuario(email, {
+      title: titulo,
+      body: cuerpo,
+      url: url || '/cliente.html',
+      icon: '/favicon.ico'
+    });
+
+    res.json({ ok: true, mensaje: 'Push enviado (puede haber suscripciones expiradas eliminadas)' });
+  } catch (error) {
+    console.error('POST /api/push/enviar', error);
+    res.status(500).json({ error: 'Error al enviar push' });
+  }
+});
+
+/**
+ * GET /api/push/estado?email=...
+ * Devuelve cuántas suscripciones activas tiene un email.
+ */
+app.get('/api/push/estado', async (req, res) => {
+  try {
+    const email = String(req.query.email || '').toLowerCase().trim();
+    if (!email) return res.status(400).json({ error: 'Falta email' });
+    const data = await leerJSON('push_suscripciones');
+    const lista = data ? data.data : [];
+    const count = lista.filter(s => String(s.email).toLowerCase().trim() === email).length;
+    res.json({ email, suscripciones: count, vapidConfigurado: !!(VAPID_PUBLIC && VAPID_PRIVATE) });
+  } catch {
+    res.status(500).json({ error: 'Error consultando estado' });
+  }
 });
 
 // ==========================================
