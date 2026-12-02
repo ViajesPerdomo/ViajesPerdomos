@@ -1,20 +1,16 @@
 // ==========================================
-// ESTADO GLOBAL
+// admin.js — Panel (token + aislamiento por gestorId)
 // ==========================================
-let GUAGUAS = [];                 
-let GUAGUAS_AGRUPADAS = [];       
+let GUAGUAS = [];
+let GUAGUAS_AGRUPADAS = [];
 let RESERVAS = [], CREDENCIALES = [], USUARIOS = [], VALORACIONES = [];
 let ORIGENES = [], DESTINOS = [], CHOFERES = [], NOTIFICACIONES = [];
 let CURRENT_USER = null, PWA_CONFIG = {}, html5QrCode = null, reservaEscaneadaActual = null;
 let audioCtx, audioInterval = null, pollingInterval = null, notifPollingInterval = null;
-let fotoGuaguaBase64 = null, fotoChoferBase64 = null;
+let fotoGuaguaBase64 = null;
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
-
-// ==========================================
-// NORMALIZACIÓN (igual que en server.js)
-// ==========================================
 const norm = (s) => String(s || '').trim().toLowerCase();
 
 // ==========================================
@@ -26,7 +22,6 @@ const USER_KEY  = 'vp_admin_user';
 function getToken() { return sessionStorage.getItem(TOKEN_KEY); }
 
 function setSesion(token, usuario) {
-  // Limpiar antes de guardar para evitar sesiones mezcladas
   sessionStorage.removeItem(TOKEN_KEY);
   sessionStorage.removeItem(USER_KEY);
   sessionStorage.setItem(TOKEN_KEY, token);
@@ -39,7 +34,6 @@ function limpiarSesion() {
   sessionStorage.removeItem(USER_KEY);
   sessionStorage.removeItem('reservaEscaneadaActual');
   CURRENT_USER = null;
-  // Limpiar estado en memoria para no mostrar datos de la sesión anterior
   USUARIOS = []; RESERVAS = []; NOTIFICACIONES = [];
   CREDENCIALES = []; VALORACIONES = [];
   GUAGUAS = []; GUAGUAS_AGRUPADAS = [];
@@ -48,10 +42,6 @@ function limpiarSesion() {
   reservaEscaneadaActual = null;
 }
 
-/**
- * fetch autenticado. Añade Bearer token y Content-Type si hay body.
- * Si 401 → limpia sesión y vuelve al login.
- */
 async function apiFetch(url, opts = {}) {
   const token = getToken();
   const headers = {
@@ -69,17 +59,12 @@ async function apiFetch(url, opts = {}) {
 }
 
 function mostrarLogin() {
-  const app = $('#app');
-  const login = $('#login-screen');
-  if (app) app.classList.remove('visible');
-  if (login) login.classList.remove('hidden');
+  $('#app')?.classList.remove('visible');
+  $('#login-screen')?.classList.remove('hidden');
 }
-
 function mostrarApp() {
-  const app = $('#app');
-  const login = $('#login-screen');
-  if (app) app.classList.add('visible');
-  if (login) login.classList.add('hidden');
+  $('#app')?.classList.add('visible');
+  $('#login-screen')?.classList.add('hidden');
 }
 
 // ==========================================
@@ -106,53 +91,32 @@ function escapeHtml(str) {
 }
 
 // ==========================================
-// FILTRO POR GESTOR (defensa en profundidad)
-// El backend ya filtra, pero esto protege ante
-// respuestas inesperadas o versiones viejas.
+// AISLAMIENTO: solo defensa en profundidad
+// El backend ya filtra; aquí solo descartamos
+// cualquier cosa que no debería haber llegado.
 // ==========================================
-function esGestorRestringido() {
-  return !!(CURRENT_USER && CURRENT_USER.rol === 'gestor' && CURRENT_USER.usuario);
+function esGestor() {
+  return !!(CURRENT_USER && CURRENT_USER.rol === 'gestor' && CURRENT_USER.id);
 }
 
-function clientesVisibles() {
-  if (!esGestorRestringido()) return USUARIOS;
-  const g = norm(CURRENT_USER.usuario);
-  return USUARIOS.filter(u => norm(u.gestorCodigo) === g);
-}
+function descartarAjenos() {
+  if (!esGestor()) return;
+  const miId = String(CURRENT_USER.id);
+  const antesU = USUARIOS.length;
+  const antesR = RESERVAS.length;
+  const antesN = NOTIFICACIONES.length;
 
-function reservasVisibles() {
-  if (!esGestorRestringido()) return RESERVAS;
-  const g = norm(CURRENT_USER.usuario);
-  const emailsVisibles = new Set(clientesVisibles().map(u => norm(u.email)));
-  return RESERVAS.filter(r => {
-    if (r.gestorCodigo) return norm(r.gestorCodigo) === g;
-    return emailsVisibles.has(norm(r.email));
-  });
-}
+  USUARIOS = USUARIOS.filter(u => !u.gestorId || String(u.gestorId) === miId);
+  RESERVAS = RESERVAS.filter(r => !r.gestorId || String(r.gestorId) === miId);
+  NOTIFICACIONES = NOTIFICACIONES.filter(n => !n.gestorId || String(n.gestorId) === miId);
 
-function puedeGestionarReserva(reserva) {
-  if (!CURRENT_USER) return false;
-  if (CURRENT_USER.rol === 'admin') return true;
-  if (CURRENT_USER.rol === 'gestor') {
-    const g = norm(CURRENT_USER.usuario);
-    if (reserva.gestorCodigo) return norm(reserva.gestorCodigo) === g;
-    const emailsVisibles = new Set(clientesVisibles().map(u => norm(u.email)));
-    return emailsVisibles.has(norm(reserva.email));
+  if (USUARIOS.length !== antesU || RESERVAS.length !== antesR || NOTIFICACIONES.length !== antesN) {
+    console.error('🚨 BACKEND ENVIÓ DATOS AJENOS. Descartados en cliente.', {
+      usuariosDescartados: antesU - USUARIOS.length,
+      reservasDescartadas: antesR - RESERVAS.length,
+      notifsDescartadas: antesN - NOTIFICACIONES.length
+    });
   }
-  return false;
-}
-
-function notificacionesVisibles() {
-  if (!esGestorRestringido()) return NOTIFICACIONES;
-  const misReservas = reservasVisibles();
-  const emails = new Set(misReservas.map(r => norm(r.email)));
-  const codigos = new Set(misReservas.map(r => r.codigo).filter(Boolean));
-  return NOTIFICACIONES.filter(n => {
-    if (n.tipo === 'alerta_critica') return false;
-    if (n.email && emails.has(norm(n.email))) return true;
-    if (n.codigoReserva && codigos.has(n.codigoReserva)) return true;
-    return false;
-  });
 }
 
 // ==========================================
@@ -173,7 +137,7 @@ function agruparGuaguas() {
     const placa = fila.placa || fila.id;
     if (!mapa.has(placa)) {
       mapa.set(placa, {
-        id: placa, placa: placa, origen: fila.origen || '', destino: fila.destino || '',
+        id: placa, placa, origen: fila.origen || '', destino: fila.destino || '',
         precio: fila.precio || 0, moneda: fila.moneda || 'CUP', salida: fila.salida || '',
         duracion: fila.duracion || 0, asientos: fila.asientos || 0,
         estado: fila.estado || 'funcionamiento', motivoTaller: fila.motivoTaller || '',
@@ -182,7 +146,7 @@ function agruparGuaguas() {
     }
     const grupo = mapa.get(placa);
     if (fila.fecha) {
-      grupo.fechas.push({ fecha: fila.fecha, asientosDisp: fila.asientosDisp ?? fila.asientos ?? 0, idFilaOriginal: fila.id });
+      grupo.fechas.push({ fecha: fila.fecha, asientosDisp: fila.asientosDisp ?? fila.asientos ?? 0 });
     }
   }
   for (const g of mapa.values()) g.fechas.sort((a,b) => a.fecha.localeCompare(b.fecha));
@@ -205,8 +169,7 @@ function reproducirSonido() {
 }
 
 function chequearNotificaciones() {
-  const visibles = notificacionesVisibles();
-  const noLeidas = visibles.filter(n => !n.leida);
+  const noLeidas = NOTIFICACIONES.filter(n => !n.leida);
   const badge = $('#notif-badge');
   if (!badge) return;
   if (noLeidas.length > 0) {
@@ -225,29 +188,26 @@ function chequearNotificaciones() {
 // ==========================================
 // LOGIN / LOGOUT
 // ==========================================
-const btnLogin = $('#btn-login');
-if (btnLogin) {
-  btnLogin.addEventListener('click', async () => {
-    const usuario = ($('#login-user').value || '').trim();
-    const password = $('#login-pass').value || '';
-    if (!usuario || !password) return alert('Completa usuario y contraseña');
+$('#btn-login')?.addEventListener('click', async () => {
+  const usuario = ($('#login-user').value || '').trim();
+  const password = $('#login-pass').value || '';
+  if (!usuario || !password) return alert('Completa usuario y contraseña');
 
-    try {
-      const res = await fetch('/api/auth/login-admin', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ usuario, password })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) return alert(data.error || 'Credenciales incorrectas');
+  try {
+    const res = await fetch('/api/auth/login-admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ usuario, password })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return alert(data.error || 'Credenciales incorrectas');
 
-      setSesion(data.token, data.usuario);
-      iniciarPanel();
-    } catch {
-      alert('Error de conexión');
-    }
-  });
-}
+    setSesion(data.token, data.usuario);
+    iniciarPanel();
+  } catch {
+    alert('Error de conexión');
+  }
+});
 
 async function iniciarPanel() {
   iniciarAudio();
@@ -261,7 +221,7 @@ async function iniciarPanel() {
   if (typeof aplicarPermisosUI === 'function') aplicarPermisosUI();
 }
 
-$('#btn-logout').addEventListener('click', async () => {
+$('#btn-logout')?.addEventListener('click', async () => {
   try { await apiFetch('/api/auth/logout', { method: 'POST' }); } catch { /* ignorar */ }
   limpiarSesion();
   mostrarLogin();
@@ -273,7 +233,6 @@ $('#btn-logout').addEventListener('click', async () => {
   const p = $('#login-pass'); if (p) p.value = '';
 });
 
-// Restaurar sesión al cargar
 window.addEventListener('DOMContentLoaded', () => {
   const token = getToken();
   const userRaw = sessionStorage.getItem(USER_KEY);
@@ -288,19 +247,18 @@ window.addEventListener('DOMContentLoaded', () => {
 });
 
 // ==========================================
-// NAVEGACIÓN UI
+// NAVEGACIÓN
 // ==========================================
-$('#btn-menu').addEventListener('click', () => { $('#sidebar').classList.add('open'); $('#sidebar-overlay').classList.add('open'); });
-$('#btn-close-sidebar').addEventListener('click', () => { $('#sidebar').classList.remove('open'); $('#sidebar-overlay').classList.remove('open'); });
-$('#sidebar-overlay').addEventListener('click', () => { $('#sidebar').classList.remove('open'); $('#sidebar-overlay').classList.remove('open'); });
+$('#btn-menu')?.addEventListener('click', () => { $('#sidebar').classList.add('open'); $('#sidebar-overlay').classList.add('open'); });
+$('#btn-close-sidebar')?.addEventListener('click', () => { $('#sidebar').classList.remove('open'); $('#sidebar-overlay').classList.remove('open'); });
+$('#sidebar-overlay')?.addEventListener('click', () => { $('#sidebar').classList.remove('open'); $('#sidebar-overlay').classList.remove('open'); });
 
 $$('.nav-item').forEach(btn => {
   btn.addEventListener('click', () => {
     $$('.nav-item').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     $$('.view').forEach(v => v.classList.remove('active'));
-    const vista = $(`#view-${btn.dataset.view}`);
-    if (vista) vista.classList.add('active');
+    $(`#view-${btn.dataset.view}`)?.classList.add('active');
     const title = $('#topbar-title'); if (title) title.textContent = btn.textContent.trim();
     if (btn.dataset.view !== 'escaner' && html5QrCode) {
       html5QrCode.stop().then(() => { html5QrCode.clear(); html5QrCode = null; }).catch(()=>{});
@@ -312,14 +270,10 @@ $$('.nav-item').forEach(btn => {
   });
 });
 
-const toastBanner = $('#toast-banner');
-if (toastBanner) toastBanner.addEventListener('click', () => document.querySelector('[data-view="notificaciones"]')?.click());
+$('#toast-banner')?.addEventListener('click', () => document.querySelector('[data-view="notificaciones"]')?.click());
 
 document.querySelectorAll('[data-close-modal]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const m = document.getElementById(btn.dataset.closeModal);
-    if (m) m.classList.remove('open');
-  });
+  btn.addEventListener('click', () => document.getElementById(btn.dataset.closeModal)?.classList.remove('open'));
 });
 
 // ==========================================
@@ -349,16 +303,8 @@ async function cargarTodo() {
     NOTIFICACIONES = await fetchSafe('/api/notificaciones', []);
     PWA_CONFIG     = (await fetchSafe('/api/config', {})) || {};
 
-    // 🚨 Detección de fuga: si soy gestor y el backend me devolvió clientes ajenos,
-    // filtramos de emergencia y avisamos en consola.
-    if (esGestorRestringido()) {
-      const g = norm(CURRENT_USER.usuario);
-      const ajenos = USUARIOS.filter(u => norm(u.gestorCodigo) && norm(u.gestorCodigo) !== g);
-      if (ajenos.length > 0) {
-        console.error('🚨 BACKEND NO FILTRÓ. Clientes ajenos recibidos:', ajenos);
-        USUARIOS = USUARIOS.filter(u => !norm(u.gestorCodigo) || norm(u.gestorCodigo) === g);
-      }
-    }
+    // Defensa en profundidad: si el backend mandó algo ajeno, descartarlo
+    descartarAjenos();
 
     agruparGuaguas();
     renderDashboard(); renderRutas(); renderGuaguas(); renderChoferes();
@@ -372,13 +318,13 @@ async function cargarTodo() {
 
 function renderDashboard() {
   const activas = GUAGUAS_AGRUPADAS.filter(g => g.estado === 'funcionamiento').length;
-  const pendientes = reservasVisibles().filter(r => r.estado === 'pendiente').length;
+  const pendientes = RESERVAS.filter(r => r.estado === 'pendiente').length;
   const s1 = $('#stat-guaguas'); if (s1) s1.textContent = activas;
   const s2 = $('#stat-reservas'); if (s2) s2.textContent = pendientes;
 
   const aviso = $('#aviso-gestor');
   if (aviso) {
-    if (esGestorRestringido()) {
+    if (esGestor()) {
       aviso.textContent = `👤 Modo gestor: solo ves tus clientes y sus reservas.`;
       aviso.style.display = 'block';
     } else {
@@ -388,7 +334,7 @@ function renderDashboard() {
 }
 
 // ==========================================
-// RUTAS (ORÍGENES Y DESTINOS)
+// RUTAS
 // ==========================================
 function renderRutas() {
   const lo = $('#lista-origenes');
@@ -446,12 +392,11 @@ function renderReservas() {
   const contenedor = $('#lista-reservas');
   if (!contenedor) return;
   const filtroFecha = $('#filtro-fecha-reserva')?.value;
-  let lista = reservasVisibles();
+  let lista = RESERVAS.slice();
   if (filtroFecha) lista = lista.filter(r => r.fechaViaje === filtroFecha);
-
   lista.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 
-  const avisoGestor = esGestorRestringido()
+  const avisoGestor = esGestor()
     ? `<p style="background:#ecfeff;border:1px solid #a5f3fc;color:#155e75;padding:0.6rem;border-radius:8px;margin-bottom:1rem;font-size:0.85rem;">
          👤 Estás viendo solo las reservas de <strong>tus clientes invitados</strong>.
        </p>`
@@ -459,20 +404,17 @@ function renderReservas() {
 
   contenedor.innerHTML = avisoGestor + (lista.map(r => {
     const g = GUAGUAS_AGRUPADAS.find(x => x.placa === r.guaguaId);
-    const gestionable = puedeGestionarReserva(r);
 
     let botonesAccion = '';
-    if (gestionable) {
-      if (r.estado === 'pendiente') {
-        botonesAccion = `
-          <button class="btn-primary" style="background:var(--success); flex:1;" onclick="cambiarEstadoReserva('${r.id}', 'confirmada')">✅ Aceptar</button>
-          <button class="btn-danger" style="flex:1;" onclick="abrirMotivo('${r.id}', 'rechazada')">❌ Rechazar</button>
-        `;
-      } else if (r.estado === 'confirmada') {
-        botonesAccion = `
-          <button class="btn-danger" style="flex:1;" onclick="abrirMotivo('${r.id}', 'cancelada_admin')">🚫 Cancelar Reserva</button>
-        `;
-      }
+    if (r.estado === 'pendiente') {
+      botonesAccion = `
+        <button class="btn-primary" style="background:var(--success); flex:1;" onclick="cambiarEstadoReserva('${r.id}', 'confirmada')">✅ Aceptar</button>
+        <button class="btn-danger" style="flex:1;" onclick="abrirMotivo('${r.id}', 'rechazada')">❌ Rechazar</button>
+      `;
+    } else if (r.estado === 'confirmada') {
+      botonesAccion = `
+        <button class="btn-danger" style="flex:1;" onclick="abrirMotivo('${r.id}', 'cancelada_admin')">🚫 Cancelar Reserva</button>
+      `;
     }
 
     let motivoHtml = '';
@@ -496,7 +438,7 @@ function renderReservas() {
       ${motivoHtml}
       <div class="item-actions">
         ${botonesAccion}
-        ${gestionable ? `<button class="btn-secondary" style="flex:0.5;" onclick="eliminarReserva('${r.id}')">🗑️</button>` : ''}
+        <button class="btn-secondary" style="flex:0.5;" onclick="eliminarReserva('${r.id}')">🗑️</button>
       </div>
     </div>`;
   }).join('') || '<p>No hay reservas registradas.</p>');
@@ -506,7 +448,6 @@ window.cambiarEstadoReserva = async (id, nuevoEstado) => {
   if (typeof requirePermiso === 'function' && !requirePermiso('reservas.gestionar')) return;
   const reserva = RESERVAS.find(r => r.id === id);
   if (!reserva) return;
-  if (!puedeGestionarReserva(reserva)) { alert('⛔ Esta reserva no pertenece a tus clientes.'); return; }
   if (!confirm(`¿Estás seguro de cambiar el estado a "${nuevoEstado}"?`)) return;
 
   try {
@@ -521,8 +462,7 @@ window.cambiarEstadoReserva = async (id, nuevoEstado) => {
         mensaje: `Reserva ${reserva.codigo} marcada como ${nuevoEstado}.`,
         cliente: reserva.nombre,
         email: reserva.email,
-        codigoReserva: reserva.codigo,
-        gestorCodigo: reserva.gestorCodigo || null
+        codigoReserva: reserva.codigo
       })
     });
     cargarTodo();
@@ -535,7 +475,6 @@ window.abrirMotivo = (id, accion) => {
   if (typeof requirePermiso === 'function' && !requirePermiso('reservas.gestionar')) return;
   const reserva = RESERVAS.find(r => r.id === id);
   if (!reserva) return;
-  if (!puedeGestionarReserva(reserva)) { alert('⛔ Esta reserva no pertenece a tus clientes.'); return; }
   $('#motivo-reserva-id').value = id;
   $('#motivo-accion').value = accion;
   $('#modal-motivo-titulo').textContent = accion === 'rechazada' ? 'Rechazar Reserva' : 'Cancelar Reserva';
@@ -552,7 +491,6 @@ window.confirmarCambioEstadoConMotivo = async () => {
 
   const reserva = RESERVAS.find(r => r.id === id);
   if (!reserva) return;
-  if (!puedeGestionarReserva(reserva)) { alert('⛔ Esta reserva no pertenece a tus clientes.'); return; }
 
   try {
     await apiFetch(`/api/reservas/${id}`, {
@@ -567,8 +505,7 @@ window.confirmarCambioEstadoConMotivo = async () => {
         mensaje: `Reserva ${reserva.codigo} ${accion === 'rechazada' ? 'rechazada' : 'cancelada'} por el administrador. Motivo: ${motivo}`,
         cliente: reserva.nombre,
         email: reserva.email,
-        codigoReserva: reserva.codigo,
-        gestorCodigo: reserva.gestorCodigo || null
+        codigoReserva: reserva.codigo
       })
     });
 
@@ -581,9 +518,6 @@ window.confirmarCambioEstadoConMotivo = async () => {
 
 window.eliminarReserva = async (id) => {
   if (typeof requirePermiso === 'function' && !requirePermiso('reservas.eliminar')) return;
-  const reserva = RESERVAS.find(r => r.id === id);
-  if (!reserva) return;
-  if (!puedeGestionarReserva(reserva)) { alert('⛔ Esta reserva no pertenece a tus clientes.'); return; }
   if (confirm('¿Eliminar esta reserva permanentemente?')) {
     await apiFetch(`/api/reservas/${id}`, { method: 'DELETE' });
     cargarTodo();
@@ -596,10 +530,9 @@ window.eliminarReserva = async (id) => {
 function renderNotificaciones() {
   const cont = $('#lista-notificaciones');
   if (!cont) return;
-  const visibles = notificacionesVisibles();
-  if (visibles.length === 0) { cont.innerHTML = '<p>No hay notificaciones.</p>'; return; }
+  if (NOTIFICACIONES.length === 0) { cont.innerHTML = '<p>No hay notificaciones.</p>'; return; }
 
-  const listaOrdenada = [...visibles].sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0));
+  const listaOrdenada = [...NOTIFICACIONES].sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0));
 
   cont.innerHTML = listaOrdenada.map(n => {
     const esCritica = n.tipo === 'alerta_critica';
@@ -645,7 +578,7 @@ window.marcarInformado = async (id) => {
 
 window.marcarTodasLeidas = async () => {
   if (typeof requirePermiso === 'function' && !requirePermiso('notificaciones.marcar')) return;
-  const pendientes = notificacionesVisibles().filter(x => !x.leida && x.tipo !== 'alerta_critica');
+  const pendientes = NOTIFICACIONES.filter(x => !x.leida && x.tipo !== 'alerta_critica');
   for (const n of pendientes) {
     await apiFetch(`/api/notificaciones/${n.id}`, { method: 'PUT', body: JSON.stringify({ leida: true }) });
   }
@@ -659,7 +592,7 @@ function renderClientes() {
   const cont = $('#lista-clientes');
   if (!cont) return;
 
-  let lista = clientesVisibles().slice();
+  let lista = USUARIOS.slice();
   const busqueda = ($('#busqueda-cliente')?.value || '').toLowerCase().trim();
   if (busqueda) {
     lista = lista.filter(u =>
@@ -669,19 +602,19 @@ function renderClientes() {
   }
   lista.sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
 
-  const avisoGestor = esGestorRestringido()
+  const avisoGestor = esGestor()
     ? `<p style="background:#ecfeff;border:1px solid #a5f3fc;color:#155e75;padding:0.6rem;border-radius:8px;margin-bottom:1rem;font-size:0.85rem;">
          👤 Estás viendo solo <strong>tus clientes invitados</strong>.
        </p>`
     : '';
 
   if (lista.length === 0) {
-    cont.innerHTML = avisoGestor + '<p>No hay clientes registrados' + (esGestorRestringido() ? ' por ti' : '') + '.</p>';
+    cont.innerHTML = avisoGestor + '<p>No hay clientes registrados' + (esGestor() ? ' por ti' : '') + '.</p>';
     return;
   }
 
   cont.innerHTML = avisoGestor + lista.map(u => {
-    const reservasCliente = reservasVisibles().filter(r => norm(r.email) === norm(u.email));
+    const reservasCliente = RESERVAS.filter(r => norm(r.email) === norm(u.email));
     const numReservas = reservasCliente.length;
     const totalGastado = reservasCliente
       .filter(r => r.estado !== 'cancelada' && r.estado !== 'cancelada_admin')
@@ -694,12 +627,12 @@ function renderClientes() {
     <div class="item-card">
       <div class="item-header">
         <div class="item-title">👤 ${escapeHtml(u.nombre || 'Sin nombre')}</div>
-        <span class="estado confirmada">${escapeHtml(u.gestorCodigo || '—')}</span>
+        <span class="estado confirmada">Gestor ID: ${escapeHtml(u.gestorId || '—')}</span>
       </div>
       <div style="font-size:0.9rem; color:var(--muted);">
         Email: ${escapeHtml(u.email || '—')}<br>
         Reservas: ${numReservas} | Total gastado: ${totalGastado} CUP<br>
-        Invitado por: ${escapeHtml(u.gestorCodigo || '—')}
+        Invitado por (ID): ${escapeHtml(u.gestorId || '—')}
       </div>
       <div class="item-actions">
         ${puedeEditar ? `<button class="btn-secondary" onclick="editarCliente('${escapeHtml(u.id)}')">✏️ Editar</button>` : ''}
@@ -709,18 +642,10 @@ function renderClientes() {
   }).join('');
 }
 
-const inputBusquedaCliente = $('#busqueda-cliente');
-if (inputBusquedaCliente) inputBusquedaCliente.addEventListener('input', renderClientes);
+$('#busqueda-cliente')?.addEventListener('input', renderClientes);
 
 window.eliminarCliente = async (id) => {
   if (typeof requirePermiso === 'function' && !requirePermiso('clientes.eliminar')) return;
-  if (esGestorRestringido()) {
-    const cliente = USUARIOS.find(u => u.id === id);
-    if (!cliente || norm(cliente.gestorCodigo) !== norm(CURRENT_USER.usuario)) {
-      alert('⛔ Este cliente no fue invitado por ti.');
-      return;
-    }
-  }
   if (confirm('¿Eliminar este cliente permanentemente?')) {
     await apiFetch(`/api/usuarios/${id}`, { method: 'DELETE' });
     cargarTodo();
@@ -729,13 +654,6 @@ window.eliminarCliente = async (id) => {
 
 window.editarCliente = (id) => {
   if (typeof requirePermiso === 'function' && !requirePermiso('clientes.editar')) return;
-  if (esGestorRestringido()) {
-    const cliente = USUARIOS.find(u => u.id === id);
-    if (!cliente || norm(cliente.gestorCodigo) !== norm(CURRENT_USER.usuario)) {
-      alert('⛔ Este cliente no fue invitado por ti.');
-      return;
-    }
-  }
   const modal = document.getElementById('modal-cliente');
   if (modal) {
     const cliente = USUARIOS.find(u => u.id === id);
@@ -811,9 +729,7 @@ function renderTarjetaGuagua(g, hayRango) {
   if (hayRango) {
     fechaDestacada = fechasAMostrar[0];
   } else {
-    const futuras = fechasAMostrar
-      .filter(f => f.fecha >= hoyStr)
-      .sort((a,b) => a.fecha.localeCompare(b.fecha));
+    const futuras = fechasAMostrar.filter(f => f.fecha >= hoyStr).sort((a,b) => a.fecha.localeCompare(b.fecha));
     fechaDestacada = futuras[0] || [...fechasAMostrar].sort((a,b) => b.fecha.localeCompare(a.fecha))[0] || null;
   }
 
@@ -877,31 +793,27 @@ window.limpiarFiltrosGuaguas = () => {
 ['#filtro-estado-guagua','#filtro-chofer-guagua','#filtro-ruta-guagua','#filtro-fecha-desde-guagua','#filtro-fecha-hasta-guagua']
   .forEach(sel => { const el = $(sel); if (el) el.addEventListener('change', renderGuaguas); });
 
-// MODAL GUAGUA
-const btnNuevaGuagua = $('#btn-nueva-guagua');
-if (btnNuevaGuagua) {
-  btnNuevaGuagua.addEventListener('click', () => {
-    if (typeof requirePermiso === 'function' && !requirePermiso('guaguas.crear')) return;
-    $('#modal-titulo-guagua').textContent = 'Nueva Guagua';
-    $('#g-aviso-edicion').style.display = 'none';
-    $('#g-id').value = '';
-    $('#g-placa').value = '';
-    $('#g-placa').disabled = false;
-    $('#g-origen').innerHTML = '<option value="">-- Sin Origen --</option>' + ORIGENES.map(o => `<option>${escapeHtml(o)}</option>`).join('');
-    $('#g-destino').innerHTML = '<option value="">-- Sin Destino --</option>' + DESTINOS.map(d => `<option>${escapeHtml(d)}</option>`).join('');
-    $('#g-precio').value = 1000; $('#g-moneda').value = 'CUP';
-    $('#g-salida').value = '08:00'; $('#g-duracion').value = 2; $('#g-asientos').value = 40;
-    $('#g-estado').value = 'funcionamiento'; $('#g-motivo-taller').value = '';
-    $('#g-motivo-taller-div').style.display = 'none';
-    $('#g-tipo-programacion').value = 'unico';
-    $('#g-fechas-unicas').value = '';
-    $$('.dia-rec').forEach(c => c.checked = false);
-    $('#g-foto-preview').style.display = 'none';
-    fotoGuaguaBase64 = null;
-    toggleTipoProgramacion();
-    $('#modal-guagua').classList.add('open');
-  });
-}
+$('#btn-nueva-guagua')?.addEventListener('click', () => {
+  if (typeof requirePermiso === 'function' && !requirePermiso('guaguas.crear')) return;
+  $('#modal-titulo-guagua').textContent = 'Nueva Guagua';
+  $('#g-aviso-edicion').style.display = 'none';
+  $('#g-id').value = '';
+  $('#g-placa').value = '';
+  $('#g-placa').disabled = false;
+  $('#g-origen').innerHTML = '<option value="">-- Sin Origen --</option>' + ORIGENES.map(o => `<option>${escapeHtml(o)}</option>`).join('');
+  $('#g-destino').innerHTML = '<option value="">-- Sin Destino --</option>' + DESTINOS.map(d => `<option>${escapeHtml(d)}</option>`).join('');
+  $('#g-precio').value = 1000; $('#g-moneda').value = 'CUP';
+  $('#g-salida').value = '08:00'; $('#g-duracion').value = 2; $('#g-asientos').value = 40;
+  $('#g-estado').value = 'funcionamiento'; $('#g-motivo-taller').value = '';
+  $('#g-motivo-taller-div').style.display = 'none';
+  $('#g-tipo-programacion').value = 'unico';
+  $('#g-fechas-unicas').value = '';
+  $$('.dia-rec').forEach(c => c.checked = false);
+  $('#g-foto-preview').style.display = 'none';
+  fotoGuaguaBase64 = null;
+  toggleTipoProgramacion();
+  $('#modal-guagua').classList.add('open');
+});
 
 window.editarGuagua = (placa) => {
   if (typeof requirePermiso === 'function' && !requirePermiso('guaguas.editar')) return;
@@ -954,10 +866,8 @@ function toggleTipoProgramacion() {
   if (r) r.style.display = tipo === 'recurrente' ? 'block' : 'none';
 }
 
-const selEstado = $('#g-estado');
-if (selEstado) selEstado.addEventListener('change', toggleMotivoTaller);
-const selTipoProg = $('#g-tipo-programacion');
-if (selTipoProg) selTipoProg.addEventListener('change', toggleTipoProgramacion);
+$('#g-estado')?.addEventListener('change', toggleMotivoTaller);
+$('#g-tipo-programacion')?.addEventListener('change', toggleTipoProgramacion);
 
 async function guardarGuagua() {
   if (typeof requirePermiso === 'function' && !requirePermiso($('#g-id').value ? 'guaguas.editar' : 'guaguas.crear')) return;
@@ -1003,32 +913,6 @@ async function guardarGuagua() {
   fechasAProgramar = [...new Set(fechasAProgramar)].filter(f => /^\d{4}-\d{2}-\d{2}$/.test(f)).sort();
   if (fechasAProgramar.length === 0) return alert('Debes especificar al menos una fecha válida (YYYY-MM-DD)');
 
-  if (salida && duracion > 0) {
-    const [h, m] = salida.split(':').map(Number);
-    const inicio = h * 60 + m;
-    const finMin = inicio + (duracion * 60);
-
-    const conflictos = [];
-    for (const fecha of fechasAProgramar) {
-      const filasEseDia = GUAGUAS.filter(f =>
-        (f.placa || f.id) !== placa &&
-        f.fecha === fecha && f.salida && f.duracion
-      );
-      for (const otra of filasEseDia) {
-        const [oh, om] = otra.salida.split(':').map(Number);
-        const oInicio = oh * 60 + om;
-        const oFin = oInicio + (otra.duracion * 60);
-        const solapan = (inicio < oFin && finMin > oInicio) || (finMin > 1440 && (inicio - 1440) < oFin);
-        if (solapan) conflictos.push({ fecha, otra: otra.placa || otra.id, otraSalida: otra.salida });
-      }
-    }
-    if (conflictos.length > 0) {
-      const detalle = conflictos.slice(0, 3).map(c => `• ${formatFecha(c.fecha)} — ${c.otra} (sale ${c.otraSalida})`).join('\n');
-      const msg = `⚠️ Conflictos de horario detectados:\n\n${detalle}${conflictos.length > 3 ? `\n... y ${conflictos.length - 3} más` : ''}\n\n¿Deseas continuar de todos modos?`;
-      if (!confirm(msg)) return;
-    }
-  }
-
   if (idOriginal && idOriginal !== placa) {
     try {
       const res = await apiFetch(`/api/guaguas/${encodeURIComponent(idOriginal)}/cambiar-placa`, {
@@ -1062,10 +946,7 @@ async function guardarGuagua() {
         imagen: fotoGuaguaBase64 || '',
         asientosDisp: asientosNuevos
       };
-      await apiFetch('/api/guaguas', {
-        method: 'POST',
-        body: JSON.stringify(body)
-      });
+      await apiFetch('/api/guaguas', { method: 'POST', body: JSON.stringify(body) });
     }
 
     $('#modal-guagua').classList.remove('open');
@@ -1152,7 +1033,7 @@ function renderCredenciales() {
         <span class="estado confirmada">${escapeHtml(c.rol || '—')}</span>
       </div>
       <div style="font-size:0.9rem; color:var(--muted);">
-        Usuario: ${escapeHtml(c.usuario || '—')}
+        Usuario: ${escapeHtml(c.usuario || '—')} | ID: ${escapeHtml(c.id || '—')}
       </div>
     </div>`).join('');
 }
@@ -1170,27 +1051,24 @@ function cargarConfigPWA() {
   setVal('#pwa-hero-subtitulo', PWA_CONFIG.heroSubtitulo);
 }
 
-const btnGuardarPwa = $('#btn-guardar-pwa');
-if (btnGuardarPwa) {
-  btnGuardarPwa.addEventListener('click', async () => {
-    if (typeof requirePermiso === 'function' && !requirePermiso('personalizar.editar')) return;
-    const body = {
-      ...PWA_CONFIG,
-      nombreApp: $('#pwa-nombre')?.value || '',
-      icono: $('#pwa-icono')?.value || '',
-      color: $('#pwa-color')?.value || '',
-      heroTitulo: $('#pwa-hero-titulo')?.value || '',
-      heroSubtitulo: $('#pwa-hero-subtitulo')?.value || ''
-    };
-    try {
-      await apiFetch('/api/config', { method: 'PUT', body: JSON.stringify(body) });
-      PWA_CONFIG = body;
-      alert('Configuración guardada');
-    } catch (e) {
-      if (e.message !== 'Sesión expirada') alert('Error al guardar configuración');
-    }
-  });
-}
+$('#btn-guardar-pwa')?.addEventListener('click', async () => {
+  if (typeof requirePermiso === 'function' && !requirePermiso('personalizar.editar')) return;
+  const body = {
+    ...PWA_CONFIG,
+    nombreApp: $('#pwa-nombre')?.value || '',
+    icono: $('#pwa-icono')?.value || '',
+    color: $('#pwa-color')?.value || '',
+    heroTitulo: $('#pwa-hero-titulo')?.value || '',
+    heroSubtitulo: $('#pwa-hero-subtitulo')?.value || ''
+  };
+  try {
+    await apiFetch('/api/config', { method: 'PUT', body: JSON.stringify(body) });
+    PWA_CONFIG = body;
+    alert('Configuración guardada');
+  } catch (e) {
+    if (e.message !== 'Sesión expirada') alert('Error al guardar configuración');
+  }
+});
 
 // ==========================================
 // ESCÁNER QR
@@ -1199,9 +1077,7 @@ function iniciarEscaner() {
   if (typeof requirePermiso === 'function' && !requirePermiso('escaner.usar')) return;
   const cont = document.getElementById('qr-reader');
   if (!cont) return;
-  if (!html5QrCode) {
-    html5QrCode = new Html5Qrcode('qr-reader');
-  }
+  if (!html5QrCode) html5QrCode = new Html5Qrcode('qr-reader');
   html5QrCode.start(
     { facingMode: 'environment' },
     { fps: 10, qrbox: 250 },
@@ -1215,17 +1091,12 @@ async function onQrEscaneado(codigo) {
     try { await html5QrCode.stop(); await html5QrCode.clear(); } catch {}
     html5QrCode = null;
   }
-  // Buscar en las reservas visibles (ya filtradas por backend y cliente)
-  const reserva = reservasVisibles().find(r => r.codigo === codigo);
+  const reserva = RESERVAS.find(r => r.codigo === codigo);
   const cont = document.getElementById('qr-resultado');
   if (!cont) return;
   cont.style.display = 'block';
   if (!reserva) {
     cont.innerHTML = `<p style="color:var(--danger);">❌ Reserva no encontrada o fuera de tu alcance: ${escapeHtml(codigo)}</p>`;
-    return;
-  }
-  if (!puedeGestionarReserva(reserva)) {
-    cont.innerHTML = `<p style="color:var(--danger);">⛔ Esta reserva no pertenece a tus clientes.</p>`;
     return;
   }
   cont.innerHTML = `
@@ -1243,18 +1114,17 @@ async function onQrEscaneado(codigo) {
 }
 
 window.iniciarEscaner = iniciarEscaner;
-window.guardarGuagua = guardarGuagua;
 
 // ==========================================
-// DIAGNÓSTICO (opcional, útil para depurar)
+// DIAGNÓSTICO
 // ==========================================
 window.diagnosticoSesion = async () => {
   try {
     const res = await apiFetch('/api/diagnostico/sesion');
     const data = await res.json();
     console.log('🩺 Diagnóstico de sesión:', data);
-    console.table(data.mios.map(u => ({ tipo: 'MÍO', nombre: u.nombre, gestorCodigo: u.gestorCodigo })));
-    console.table(data.ajenos.map(u => ({ tipo: 'AJENO', nombre: u.nombre, gestorCodigo: u.gestorCodigo })));
+    console.table((data.mios?.usuarios || []).map(u => ({ tipo: 'MÍO', nombre: u.nombre, gestorId: u.gestorId })));
+    console.table((data.ajenos?.usuarios || []).map(u => ({ tipo: 'AJENO', nombre: u.nombre, gestorId: u.gestorId })));
     return data;
   } catch (e) {
     console.error('Error en diagnóstico:', e);
