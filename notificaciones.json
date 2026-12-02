@@ -70,7 +70,7 @@
     "email": "kendrymartinezdelgado@gmail.com",
     "codigoReserva": "VP-BMAO38",
     "fecha": "2026-12-01T21:04:12.516Z",
-    "leida": false,
-    "informada": false
+    "leida": true,
+    "informada": true
   }
 ]
