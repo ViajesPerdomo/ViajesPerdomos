@@ -119,6 +119,16 @@
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
     .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.6rem; }
 
+    /* TOAST (Arreglado) */
+    #toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(100px);
+      background: var(--primary); color: white; padding: 12px 24px; border-radius: 8px;
+      font-weight: bold; box-shadow: 0 4px 12px rgba(0,0,0,0.15); opacity: 0;
+      transition: transform 0.3s ease, opacity 0.3s ease; z-index: 10000; pointer-events: none;
+    }
+    #toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+    #toast.error { background: var(--danger); }
+
     @media (min-width: 768px) {
       #sidebar { transform: translateX(0); }
       #main-content { margin-left: 250px; }
@@ -130,7 +140,6 @@
 </head>
 <body>
 
-  <!-- LOGIN -->
   <div id="login-screen">
     <div class="login-card">
       <h1>🚌 Viajes Perdomo</h1>
@@ -147,7 +156,6 @@
     </div>
   </div>
 
-  <!-- APP -->
   <div id="app">
     <div id="sidebar-overlay"></div>
 
@@ -190,7 +198,6 @@
         🔔 Tienes <strong id="toast-count">0</strong> notificaciones nuevas. Haz clic aquí.
       </div>
 
-      <!-- DASHBOARD -->
       <section id="view-dashboard" class="view active">
         <div id="aviso-gestor"></div>
         <div class="stat-grid">
@@ -212,7 +219,6 @@
         </div>
       </section>
 
-      <!-- RUTAS -->
       <section id="view-rutas" class="view">
         <div class="card">
           <h3 style="margin-bottom: 0.7rem; color: var(--primary);">Orígenes</h3>
@@ -232,7 +238,6 @@
         </div>
       </section>
 
-      <!-- GUAGUAS -->
       <section id="view-guaguas" class="view">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
           <h2 style="color: var(--primary);">Guaguas</h2>
@@ -279,7 +284,6 @@
         <div id="lista-guaguas"></div>
       </section>
 
-      <!-- CHOFERES -->
       <section id="view-choferes" class="view">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
           <h2 style="color: var(--primary);">Choferes</h2>
@@ -288,7 +292,6 @@
         <div id="lista-choferes"></div>
       </section>
 
-      <!-- RESERVAS -->
       <section id="view-reservas" class="view">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
           <h2 style="color: var(--primary);">Reservas</h2>
@@ -300,7 +303,6 @@
         <div id="lista-reservas"></div>
       </section>
 
-      <!-- CLIENTES -->
       <section id="view-clientes" class="view">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
           <h2 style="color: var(--primary);">Clientes</h2>
@@ -312,7 +314,6 @@
         <div id="lista-clientes"></div>
       </section>
 
-      <!-- CREDENCIALES -->
       <section id="view-credenciales" class="view">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
           <h2 style="color: var(--primary);">Credenciales</h2>
@@ -321,7 +322,6 @@
         <div id="lista-credenciales"></div>
       </section>
 
-      <!-- NOTIFICACIONES -->
       <section id="view-notificaciones" class="view">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
           <h2 style="color: var(--primary);">Notificaciones</h2>
@@ -330,7 +330,6 @@
         <div id="lista-notificaciones"></div>
       </section>
 
-      <!-- ESCÁNER -->
       <section id="view-escaner" class="view">
         <div class="card">
           <h2 style="color: var(--primary); margin-bottom: 0.8rem;">📷 Escanear QR de reserva</h2>
@@ -342,7 +341,6 @@
         </div>
       </section>
 
-      <!-- PERSONALIZAR -->
       <section id="view-personalizar" class="view">
         <div class="card">
           <h2 style="color: var(--primary); margin-bottom: 1rem;">🎨 Personalizar PWA</h2>
@@ -372,7 +370,6 @@
         </div>
       </section>
 
-      <!-- DIAGNÓSTICO -->
       <section id="view-diagnostico" class="view">
         <div class="card">
           <h2 style="color: var(--primary); margin-bottom: 0.8rem;">🩺 Diagnóstico de sesión</h2>
@@ -387,7 +384,6 @@
     </div>
   </div>
 
-  <!-- MODAL GUAGUA -->
   <div class="modal-overlay" id="modal-guagua">
     <div class="modal">
       <div class="modal-header">
@@ -465,7 +461,6 @@
     </div>
   </div>
 
-  <!-- MODAL CHOFER -->
   <div class="modal-overlay" id="modal-chofer">
     <div class="modal">
       <div class="modal-header">
@@ -489,7 +484,6 @@
     </div>
   </div>
 
-  <!-- MODAL CLIENTE -->
   <div class="modal-overlay" id="modal-cliente">
     <div class="modal">
       <div class="modal-header">
@@ -513,7 +507,6 @@
     </div>
   </div>
 
-  <!-- MODAL CREDENCIAL -->
   <div class="modal-overlay" id="modal-credencial">
     <div class="modal">
       <div class="modal-header">
@@ -541,7 +534,6 @@
     </div>
   </div>
 
-  <!-- MODAL MOTIVO -->
   <div class="modal-overlay" id="modal-motivo">
     <div class="modal">
       <div class="modal-header">
@@ -563,25 +555,82 @@
     </div>
   </div>
 
-  <!-- SCRIPTS -->
+  <!-- Contenedor del Toast -->
+  <div id="toast"></div>
+
   <script src="/permisos.js"></script>
   <script src="/admin.js"></script>
 
   <script>
-    // Funciones auxiliares que admin.html necesita y admin.js no define
+    // ==========================================
+    // FUNCIONES AUXILIARES Y PUSH
+    // ==========================================
 
-    // ---------- CHOFERES ----------
+    // 1. Lógica del Toast
+    function mostrarToast(msg, tipo = 'success') {
+      const t = document.getElementById('toast');
+      if (!t) return;
+      t.textContent = msg;
+      t.className = tipo === 'error' ? 'show error' : 'show';
+      setTimeout(() => { t.className = ''; }, 3500); // Desaparece a los 3.5s
+    }
+    window.mostrarToast = mostrarToast;
+
+    // 2. Lógica de Notificaciones Push
+    function urlBase64ToUint8Array(base64String) {
+      const padding = '='.repeat((4 - base64String.length % 4) % 4);
+      const base64 = (base64String + padding).replace(/\-/g, '+').replace(/_/g, '/');
+      const rawData = window.atob(base64);
+      const outputArray = new Uint8Array(rawData.length);
+      for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+      return outputArray;
+    }
+
+    async function inicializarPush() {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        console.warn('Push no soportado en este navegador');
+        return;
+      }
+
+      try {
+        // Si ya está suscrito, no hacer nada (para no saturar)
+        const reg = await navigator.serviceWorker.ready;
+        let subscription = await reg.pushManager.getSubscription();
+
+        if (!subscription) {
+          const permiso = await Notification.requestPermission();
+          if (permiso !== 'granted') {
+            console.warn('Permiso de notificaciones denegado');
+            return;
+          }
+
+          const resKey = await apiFetch('/api/push/vapid-public-key');
+          const { publicKey } = await resKey.json();
+          if (!publicKey) return console.warn('No hay VAPID key en el servidor');
+
+          subscription = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(publicKey)
+          });
+        }
+
+        // Enviar al servidor (actualiza o crea)
+        await apiFetch('/api/push/subscribe', {
+          method: 'POST',
+          body: JSON.stringify({ subscription })
+        });
+        console.log('✅ Suscripción Push asegurada en Admin');
+      } catch (err) {
+        console.error('Error al suscribirse a Push:', err);
+      }
+    }
+
+    // 3. Lógica para abrir modales de Chofer, Cliente y Credencial
     window.guardarChofer = async () => {
       if (typeof requirePermiso === 'function' && !requirePermiso($('#chofer-id').value ? 'choferes.editar' : 'choferes.crear')) return;
       const id = $('#chofer-id').value;
-      const body = {
-        nombre: $('#chofer-nombre').value.trim(),
-        telefono: $('#chofer-telefono').value.trim(),
-        ci: $('#chofer-ci').value.trim(),
-        licencia: $('#chofer-licencia').value.trim(),
-        guaguaId: $('#chofer-guagua').value.trim()
-      };
-      if (!body.nombre) return alert('El nombre es obligatorio');
+      const body = { nombre: $('#chofer-nombre').value.trim(), telefono: $('#chofer-telefono').value.trim(), ci: $('#chofer-ci').value.trim(), licencia: $('#chofer-licencia').value.trim(), guaguaId: $('#chofer-guagua').value.trim() };
+      if (!body.nombre) return mostrarToast('El nombre es obligatorio', 'error');
       try {
         const url = id ? `/api/choferes/${id}` : '/api/choferes';
         const method = id ? 'PUT' : 'POST';
@@ -589,21 +638,18 @@
         if (!res.ok) throw new Error();
         $('#modal-chofer').classList.remove('open');
         await cargarTodo();
-      } catch { alert('Error al guardar chofer'); }
+        mostrarToast('Chofer guardado');
+      } catch { mostrarToast('Error al guardar chofer', 'error'); }
     };
 
-    // ---------- CLIENTES ----------
     window.guardarCliente = async () => {
       if (typeof requirePermiso === 'function' && !requirePermiso($('#cliente-id').value ? 'clientes.editar' : 'clientes.crear')) return;
       const id = $('#cliente-id').value;
-      const body = {
-        nombre: $('#cliente-nombre').value.trim(),
-        email: $('#cliente-email').value.trim(),
-        telefono: $('#cliente-telefono').value.trim()
-      };
-      if (!body.nombre || !body.email) return alert('Nombre y email son obligatorios');
+      const body = { nombre: $('#cliente-nombre').value.trim(), email: $('#cliente-email').value.trim(), telefono: $('#cliente-telefono').value.trim() };
+      if (!body.nombre || !body.email) return mostrarToast('Nombre y email son obligatorios', 'error');
       const gestorSel = $('#cliente-gestor');
       if (gestorSel && gestorSel.value) body.gestorId = gestorSel.value;
+      
       try {
         const url = id ? `/api/usuarios/${id}` : '/api/usuarios';
         const method = id ? 'PUT' : 'POST';
@@ -614,7 +660,8 @@
         }
         $('#modal-cliente').classList.remove('open');
         await cargarTodo();
-      } catch (e) { alert(e.message || 'Error al guardar cliente'); }
+        mostrarToast('Cliente guardado');
+      } catch (e) { mostrarToast(e.message || 'Error al guardar cliente', 'error'); }
     };
 
     document.getElementById('btn-nuevo-cliente')?.addEventListener('click', () => {
@@ -651,22 +698,17 @@
       $('#modal-chofer').classList.add('open');
     });
 
-    // ---------- CREDENCIALES ----------
     window.guardarCredencial = async () => {
       if (typeof requirePermiso === 'function' && !requirePermiso('credenciales.crear')) return;
-      const body = {
-        nombre: $('#cred-nombre').value.trim(),
-        usuario: $('#cred-usuario').value.trim(),
-        password: $('#cred-password').value,
-        rol: $('#cred-rol').value
-      };
-      if (!body.usuario || !body.password) return alert('Usuario y contraseña son obligatorios');
+      const body = { nombre: $('#cred-nombre').value.trim(), usuario: $('#cred-usuario').value.trim(), password: $('#cred-password').value, rol: $('#cred-rol').value };
+      if (!body.usuario || !body.password) return mostrarToast('Usuario y contraseña son obligatorios', 'error');
       try {
         const res = await apiFetch('/api/credenciales', { method: 'POST', body: JSON.stringify(body) });
         if (!res.ok) throw new Error();
         $('#modal-credencial').classList.remove('open');
         await cargarTodo();
-      } catch { alert('Error al guardar credencial'); }
+        mostrarToast('Credencial guardada');
+      } catch { mostrarToast('Error al guardar credencial', 'error'); }
     };
 
     document.getElementById('btn-nueva-credencial')?.addEventListener('click', () => {
@@ -678,7 +720,6 @@
       $('#modal-credencial').classList.add('open');
     });
 
-    // ---------- DIAGNÓSTICO ----------
     window.ejecutarDiagnostico = async () => {
       const out = document.getElementById('diagnostico-output');
       if (!out) return;
@@ -696,6 +737,14 @@
         out.textContent = 'Error: ' + e.message;
       }
     };
+
+    // 4. Disparar Push cuando el panel esté visible
+    const checkLoginAndPush = setInterval(() => {
+      if (document.getElementById('app')?.classList.contains('visible')) {
+        clearInterval(checkLoginAndPush);
+        inicializarPush();
+      }
+    }, 1000);
   </script>
 </body>
 </html>
