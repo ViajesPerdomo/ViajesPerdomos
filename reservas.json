@@ -45,7 +45,8 @@
     "codigo": "VP-BMAO38",
     "total": 20000,
     "moneda": "CUP",
-    "estado": "pendiente",
-    "createdAt": "2026-12-01T21:04:09.871Z"
+    "estado": "rechazada",
+    "createdAt": "2026-12-01T21:04:09.871Z",
+    "motivoCancelacion": "Se cancelo el viaje"
   }
 ]
