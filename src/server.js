@@ -1,8 +1,9 @@
 import express from 'express';
 import cors from 'cors';
 import path from 'path';
+import fs from 'fs';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
-import webpush from 'web-push';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -20,25 +21,144 @@ const GITHUB_OWNER  = process.env.GITHUB_OWNER;
 const GITHUB_REPO   = process.env.GITHUB_REPO;
 const GITHUB_BRANCH = process.env.GITHUB_BRANCH || 'main';
 
-// ==========================================
-// CONFIGURACIÓN WEB PUSH (VAPID)
-// ==========================================
-const VAPID_PUBLIC  = process.env.VAPID_PUBLIC_KEY;
-const VAPID_PRIVATE = process.env.VAPID_PRIVATE_KEY;
-const VAPID_EMAIL   = process.env.VAPID_EMAIL || 'mailto:admin@perdomos.com';
-
-if (VAPID_PUBLIC && VAPID_PRIVATE) {
-  webpush.setVapidDetails(VAPID_EMAIL, VAPID_PUBLIC, VAPID_PRIVATE);
-  console.log('✅ Web Push configurado con VAPID.');
-} else {
-  console.warn('⚠️ VAPID no configurado. Los push no funcionarán hasta añadir VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY en Render.');
-}
-
 const cache = {
   guaguas: null, reservas: null, usuarios: null, credenciales: null, config: null,
-  valoraciones: null, origenes: null, destinos: null, choferes: null, notificaciones: null,
-  push_suscripciones: null
+  valoraciones: null, origenes: null, destinos: null, choferes: null, notificaciones: null
 };
+
+// ==========================================
+// SESIONES EN MEMORIA (token → {usuario, rol, exp})
+// ==========================================
+const SESIONES = new Map();
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 h
+
+function crearSesion(payload) {
+  const token = crypto.randomUUID();
+  SESIONES.set(token, { ...payload, exp: Date.now() + SESSION_TTL_MS });
+  return token;
+}
+function obtenerSesion(token) {
+  if (!token) return null;
+  const s = SESIONES.get(token);
+  if (!s) return null;
+  if (s.exp < Date.now()) { SESIONES.delete(token); return null; }
+  return s;
+}
+function limpiarSesionesExpiradas() {
+  const ahora = Date.now();
+  for (const [t, s] of SESIONES) if (s.exp < ahora) SESIONES.delete(t);
+}
+setInterval(limpiarSesionesExpiradas, 10 * 60 * 1000);
+
+// ==========================================
+// PERMISOS (matriz copiada de permisos.js)
+// ==========================================
+const PERMISOS = {
+  admin: ['*'],
+  gestor: [
+    'dashboard.ver',
+    'rutas.ver', 'rutas.crear', 'rutas.eliminar',
+    'guaguas.ver', 'guaguas.crear', 'guaguas.editar', 'guaguas.eliminar',
+    'choferes.ver', 'choferes.crear', 'choferes.editar', 'choferes.eliminar',
+    'reservas.ver', 'reservas.gestionar', 'reservas.eliminar',
+    'clientes.ver', 'clientes.crear', 'clientes.editar', 'clientes.eliminar',
+    'notificaciones.ver', 'notificaciones.marcar',
+    'escaner.usar',
+    'credenciales.ver',
+  ],
+  auditor: [
+    'dashboard.ver', 'rutas.ver', 'guaguas.ver', 'choferes.ver',
+    'reservas.ver', 'clientes.ver', 'notificaciones.ver',
+    'credenciales.ver', 'auditoria.ver',
+  ],
+  chofer: ['dashboard.ver', 'reservas.ver', 'notificaciones.ver', 'escaner.usar'],
+};
+
+function puedeRol(rol, accion) {
+  const set = PERMISOS[rol];
+  if (!set) return false;
+  return set.includes('*') || set.includes(accion);
+}
+
+// ==========================================
+// MIDDLEWARES DE AUTH
+// ==========================================
+function requireAuth(req, res, next) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  const sesion = obtenerSesion(token);
+  if (!sesion) return res.status(401).json({ error: 'No autenticado o sesión expirada' });
+  req.sesion = sesion;
+  next();
+}
+
+function requirePermiso(accion) {
+  return (req, res, next) => {
+    if (!req.sesion) return res.status(401).json({ error: 'No autenticado' });
+    if (!puedeRol(req.sesion.rol, accion)) {
+      return res.status(403).json({ error: `Sin permiso para ${accion}` });
+    }
+    next();
+  };
+}
+
+// ==========================================
+// RATE LIMIT SIMPLE (auth)
+// ==========================================
+const intentosAuth = new Map(); // ip → {count, reset}
+function rateLimitAuth(req, res, next) {
+  const ip = req.ip || req.connection?.remoteAddress || 'unknown';
+  const ahora = Date.now();
+  let entry = intentosAuth.get(ip);
+  if (!entry || entry.reset < ahora) {
+    entry = { count: 0, reset: ahora + 60_000 };
+    intentosAuth.set(ip, entry);
+  }
+  entry.count++;
+  if (entry.count > 10) return res.status(429).json({ error: 'Demasiados intentos. Espera un minuto.' });
+  next();
+}
+
+// ==========================================
+// HELPERS DE VISIBILIDAD (gestor)
+// ==========================================
+function esGestorRestringido(sesion) {
+  return !!(sesion && sesion.rol === 'gestor' && sesion.usuario);
+}
+
+function emailsDeClientesDelGestor(usuarios, gestorUsuario) {
+  return new Set(
+    (usuarios || [])
+      .filter(u => u.gestorCodigo === gestorUsuario)
+      .map(u => (u.email || '').toLowerCase().trim())
+  );
+}
+
+function filtrarReservasParaSesion(reservas, usuarios, sesion) {
+  if (!esGestorRestringido(sesion)) return reservas;
+  const miUsuario = sesion.usuario;
+  const emails = emailsDeClientesDelGestor(usuarios, miUsuario);
+  return reservas.filter(r => {
+    if (r.gestorCodigo) return r.gestorCodigo === miUsuario;
+    return emails.has((r.email || '').toLowerCase().trim());
+  });
+}
+
+function filtrarUsuariosParaSesion(usuarios, sesion) {
+  if (!esGestorRestringido(sesion)) return usuarios;
+  return usuarios.filter(u => u.gestorCodigo === sesion.usuario);
+}
+
+function puedeGestionarReserva(reserva, usuarios, sesion) {
+  if (!sesion) return false;
+  if (sesion.rol === 'admin') return true;
+  if (sesion.rol === 'gestor') {
+    if (reserva.gestorCodigo) return reserva.gestorCodigo === sesion.usuario;
+    const emails = emailsDeClientesDelGestor(usuarios, sesion.usuario);
+    return emails.has((reserva.email || '').toLowerCase().trim());
+  }
+  return false;
+}
 
 // ==========================================
 // CLIENTE GITHUB
@@ -77,14 +197,27 @@ async function leerJSON(nombreArchivo, forzarRecarga = false) {
 }
 
 async function guardarJSON(nombreArchivo, contenidoJSON, shaExistente = null) {
-  const body = {
-    message: `Actualizar ${nombreArchivo}.json`,
-    content: Buffer.from(JSON.stringify(contenidoJSON, null, 2)).toString('base64'),
-    branch: GITHUB_BRANCH
+  const construirBody = (sha) => {
+    const body = {
+      message: `Actualizar ${nombreArchivo}.json`,
+      content: Buffer.from(JSON.stringify(contenidoJSON, null, 2)).toString('base64'),
+      branch: GITHUB_BRANCH
+    };
+    if (sha) body.sha = sha;
+    return JSON.stringify(body);
   };
-  if (shaExistente) body.sha = shaExistente;
 
-  const res = await githubApi(`${nombreArchivo}.json`, { method: 'PUT', body: JSON.stringify(body) });
+  // Intento 1
+  let res = await githubApi(`${nombreArchivo}.json`, { method: 'PUT', body: construirBody(shaExistente) });
+
+  // Si 409 (sha desactualizado), reintentar una vez con sha fresco
+  if (res.status === 409) {
+    const fresco = await leerJSON(nombreArchivo, true);
+    if (fresco?.sha) {
+      res = await githubApi(`${nombreArchivo}.json`, { method: 'PUT', body: construirBody(fresco.sha) });
+    }
+  }
+
   if (!res.ok) throw new Error('Error guardando en GitHub');
 
   try {
@@ -100,51 +233,8 @@ async function guardarJSON(nombreArchivo, contenidoJSON, shaExistente = null) {
 }
 
 // ==========================================
-// HELPER: ENVIAR PUSH A UN USUARIO
-// ==========================================
-/**
- * Envía una notificación push a todas las suscripciones de un email.
- * Limpia automáticamente las suscripciones expiradas (404/410).
- */
-async function enviarPushAUsuario(email, payload) {
-  if (!VAPID_PUBLIC || !VAPID_PRIVATE) return; // Sin VAPID, no hacer nada
-  if (!email) return;
-
-  const emailNorm = String(email).toLowerCase().trim();
-  const data = await leerJSON('push_suscripciones', true);
-  if (!data || !Array.isArray(data.data)) return;
-
-  const suscripciones = data.data.filter(s => String(s.email).toLowerCase().trim() === emailNorm);
-  if (suscripciones.length === 0) return;
-
-  let listaActualizada = [...data.data];
-  let huboCambios = false;
-
-  for (const sub of suscripciones) {
-    try {
-      await webpush.sendNotification(sub.suscripcion, JSON.stringify(payload));
-      console.log(`📨 Push enviado a ${emailNorm}`);
-    } catch (err) {
-      // 404 / 410 → suscripción inválida, eliminar
-      if (err.statusCode === 404 || err.statusCode === 410) {
-        console.log(`🧹 Suscripción expirada eliminada: ${emailNorm}`);
-        listaActualizada = listaActualizada.filter(s => s.endpoint !== sub.endpoint);
-        huboCambios = true;
-      } else {
-        console.warn(`⚠️ Error push a ${emailNorm}:`, err.statusCode || err.message);
-      }
-    }
-  }
-
-  if (huboCambios) {
-    await guardarJSON('push_suscripciones', listaActualizada, data.sha);
-  }
-}
-
-// ==========================================
 // DESCARGA DE APK
 // ==========================================
-import fs from 'fs';
 const APK_PATH = path.join(__dirname, '..', 'app.apk');
 
 app.get('/descargar-apk', (req, res) => {
@@ -156,7 +246,9 @@ app.get('/descargar-apk', (req, res) => {
   res.download(APK_PATH, 'Perdomos.apk', (err) => {
     if (err) {
       console.error('❌ Error al descargar APK:', err.message);
-      if (!res.headersSent) res.status(500).json({ error: 'Error al descargar el APK.' });
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Error al descargar el APK.' });
+      }
     }
   });
 });
@@ -206,6 +298,12 @@ function migrarGuaguasSiNecesario(lista) {
 }
 
 // ==========================================
+// VALIDACIONES
+// ==========================================
+const esFechaISO = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+const esEnteroPositivo = (n) => Number.isInteger(n) && n > 0;
+
+// ==========================================
 // INICIALIZACIÓN
 // ==========================================
 async function inicializarDatos() {
@@ -220,7 +318,6 @@ async function inicializarDatos() {
     if (!await leerJSON('destinos'))         await guardarJSON('destinos', ['La Habana', 'Santiago de Cuba', 'Varadero', 'Holguín', 'Trinidad']);
     if (!await leerJSON('choferes'))         await guardarJSON('choferes', []);
     if (!await leerJSON('notificaciones'))   await guardarJSON('notificaciones', []);
-    if (!await leerJSON('push_suscripciones')) await guardarJSON('push_suscripciones', []);
 
     let configData = await leerJSON('config');
     if (!configData) {
@@ -247,87 +344,243 @@ async function inicializarDatos() {
 }
 
 // ==========================================
-// ENDPOINTS: GESTORES Y AUTH
+// ENDPOINTS: AUTH
+// ==========================================
+
+// Login de CLIENTE (contra usuarios.json)
+app.post('/api/auth/login', rateLimitAuth, async (req, res) => {
+  try {
+    const { email, password } = req.body || {};
+    if (!email || !password) return res.status(400).json({ error: 'Faltan credenciales' });
+
+    const data = await leerJSON('usuarios');
+    const usuarios = data ? data.data : [];
+    const usuario = usuarios.find(u =>
+      (u.email || '').toLowerCase() === String(email).toLowerCase().trim() &&
+      u.password === password
+    );
+    if (!usuario) return res.status(401).json({ error: 'Credenciales incorrectas' });
+
+    const token = crearSesion({
+      id: usuario.id, email: usuario.email, nombre: usuario.nombre,
+      rol: 'cliente', gestorCodigo: usuario.gestorCodigo || null
+    });
+
+    res.json({
+      mensaje: 'Login exitoso',
+      token,
+      usuario: {
+        id: usuario.id, nombre: usuario.nombre, email: usuario.email,
+        gestorCodigo: usuario.gestorCodigo
+      }
+    });
+  } catch { res.status(500).json({ error: 'Error al iniciar sesión' }); }
+});
+
+// Login de STAFF (contra credenciales.json)
+app.post('/api/auth/login-admin', rateLimitAuth, async (req, res) => {
+  try {
+    const { usuario, password } = req.body || {};
+    if (!usuario || !password) return res.status(400).json({ error: 'Faltan credenciales' });
+
+    const data = await leerJSON('credenciales', true);
+    const lista = data ? data.data : [];
+    const encontrado = lista.find(c => c.usuario === usuario && c.password === password);
+    if (!encontrado) return res.status(401).json({ error: 'Credenciales incorrectas' });
+
+    const token = crearSesion({
+      id: encontrado.id, usuario: encontrado.usuario,
+      nombre: encontrado.nombre || encontrado.usuario,
+      rol: encontrado.rol || 'gestor'
+    });
+
+    res.json({
+      mensaje: 'Login exitoso',
+      token,
+      usuario: {
+        id: encontrado.id, usuario: encontrado.usuario,
+        nombre: encontrado.nombre, rol: encontrado.rol
+      }
+    });
+  } catch { res.status(500).json({ error: 'Error al iniciar sesión' }); }
+});
+
+// Registro de cliente (público, pero valida gestor)
+app.post('/api/auth/register', rateLimitAuth, async (req, res) => {
+  try {
+    const { nombre, email, password, gestorCodigo } = req.body || {};
+    if (!nombre || !email || !password) return res.status(400).json({ error: 'Faltan datos' });
+    if (!gestorCodigo) return res.status(400).json({ error: 'Debes seleccionar un gestor' });
+
+    // Validar que el gestor exista
+    const credData = await leerJSON('credenciales');
+    const credenciales = credData ? credData.data : [];
+    const gestorValido = credenciales.some(c => c.rol === 'gestor' && c.usuario === gestorCodigo);
+    if (!gestorValido) return res.status(400).json({ error: 'Gestor no válido' });
+
+    const data = await leerJSON('usuarios', true);
+    const usuarios = data ? data.data : [];
+    const sha = data ? data.sha : null;
+    if (usuarios.find(u => (u.email || '').toLowerCase() === String(email).toLowerCase().trim())) {
+      return res.status(400).json({ error: 'Correo registrado' });
+    }
+
+    const nuevoUsuario = {
+      id: Date.now().toString(),
+      nombre, email: String(email).toLowerCase().trim(),
+      password, gestorCodigo
+    };
+    usuarios.push(nuevoUsuario);
+    await guardarJSON('usuarios', usuarios, sha);
+
+    const token = crearSesion({
+      id: nuevoUsuario.id, email: nuevoUsuario.email, nombre: nuevoUsuario.nombre,
+      rol: 'cliente', gestorCodigo: nuevoUsuario.gestorCodigo
+    });
+
+    res.status(201).json({
+      mensaje: 'Usuario creado',
+      token,
+      usuario: {
+        id: nuevoUsuario.id, nombre: nuevoUsuario.nombre,
+        email: nuevoUsuario.email, gestorCodigo: nuevoUsuario.gestorCodigo
+      }
+    });
+  } catch { res.status(500).json({ error: 'Error al registrar' }); }
+});
+
+// Logout
+app.post('/api/auth/logout', requireAuth, (req, res) => {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  if (token) SESIONES.delete(token);
+  res.json({ ok: true });
+});
+
+// ==========================================
+// ENDPOINTS: GESTORES (público para registro)
 // ==========================================
 app.get('/api/gestores', async (req, res) => {
   try {
     const data = await leerJSON('credenciales');
     const credenciales = data ? data.data : [];
-    const gestores = credenciales.filter(c => c.rol === 'gestor').map(c => ({ usuario: c.usuario, nombre: c.nombre }));
+    const gestores = credenciales
+      .filter(c => c.rol === 'gestor')
+      .map(c => ({ usuario: c.usuario, nombre: c.nombre }));
     res.json(gestores);
   } catch { res.status(500).json({ error: 'Error al leer gestores' }); }
 });
 
-app.post('/api/auth/register', async (req, res) => {
-  try {
-    const { nombre, email, password, gestorCodigo } = req.body;
-    if (!gestorCodigo) return res.status(400).json({ error: 'Debes seleccionar un gestor' });
-    const data = await leerJSON('usuarios', true);
-    const usuarios = data ? data.data : [];
-    const sha = data ? data.sha : null;
-    if (usuarios.find(u => u.email === email)) return res.status(400).json({ error: 'Correo registrado' });
-    const nuevoUsuario = { id: Date.now().toString(), nombre, email, password, gestorCodigo };
-    usuarios.push(nuevoUsuario);
-    await guardarJSON('usuarios', usuarios, sha);
-    res.status(201).json({ mensaje: 'Usuario creado', usuario: nuevoUsuario });
-  } catch { res.status(500).json({ error: 'Error al registrar' }); }
-});
-
-app.post('/api/auth/login', async (req, res) => {
-  try {
-    const { email, password } = req.body;
-    const data = await leerJSON('usuarios');
-    const usuarios = data ? data.data : [];
-    const usuario = usuarios.find(u => u.email === email && u.password === password);
-    if (!usuario) return res.status(401).json({ error: 'Credenciales incorrectas' });
-    res.json({ mensaje: 'Login exitoso', usuario });
-  } catch { res.status(500).json({ error: 'Error al iniciar sesión' }); }
-});
-
 // ==========================================
-// ENDPOINTS: USUARIOS
+// ENDPOINTS: USUARIOS (CLIENTES)
 // ==========================================
-app.get('/api/usuarios', async (req, res) => {
+app.get('/api/usuarios', requireAuth, requirePermiso('clientes.ver'), async (req, res) => {
   try {
     const data = await leerJSON('usuarios');
-    res.json(data ? data.data : []);
+    let lista = data ? data.data : [];
+    lista = filtrarUsuariosParaSesion(lista, req.sesion);
+    // Nunca devolver password
+    lista = lista.map(({ password, ...rest }) => rest);
+    res.json(lista);
   } catch { res.status(500).json({ error: 'Error al leer usuarios' }); }
 });
 
-app.post('/api/usuarios', async (req, res) => {
+app.post('/api/usuarios', requireAuth, requirePermiso('clientes.crear'), async (req, res) => {
   try {
     const actual = await leerJSON('usuarios', true);
     const lista = actual ? actual.data : [];
     const sha = actual ? actual.sha : null;
-    if (lista.find(u => u.email === req.body.email)) return res.status(400).json({ error: 'Correo ya registrado' });
-    const nuevo = { ...req.body, id: Date.now().toString() };
+    if (lista.find(u => (u.email || '').toLowerCase() === String(req.body.email || '').toLowerCase().trim())) {
+      return res.status(400).json({ error: 'Correo ya registrado' });
+    }
+    // Un gestor solo puede crear clientes asignados a él
+    let gestorCodigo = req.body.gestorCodigo;
+    if (req.sesion.rol === 'gestor') {
+      gestorCodigo = req.sesion.usuario;
+    }
+    const nuevo = { ...req.body, gestorCodigo, id: Date.now().toString(), email: String(req.body.email || '').toLowerCase().trim() };
     lista.push(nuevo);
     await guardarJSON('usuarios', lista, sha);
-    res.status(201).json(nuevo);
+    const { password, ...safe } = nuevo;
+    res.status(201).json(safe);
   } catch { res.status(500).json({ error: 'Error al crear usuario' }); }
 });
 
-app.put('/api/usuarios/:id', async (req, res) => {
+app.put('/api/usuarios/:id', requireAuth, requirePermiso('clientes.editar'), async (req, res) => {
   try {
     const actual = await leerJSON('usuarios', true);
     const lista = actual ? actual.data : [];
     const sha = actual ? actual.sha : null;
     const index = lista.findIndex(u => u.id === req.params.id);
     if (index === -1) return res.status(404).json({ error: 'Usuario no encontrado' });
-    lista[index] = { ...lista[index], ...req.body };
+
+    // Un gestor solo puede editar sus clientes
+    if (esGestorRestringido(req.sesion) && lista[index].gestorCodigo !== req.sesion.usuario) {
+      return res.status(403).json({ error: 'Este cliente no fue invitado por ti' });
+    }
+
+    // No permitir cambiar gestorCodigo desde un gestor
+    const body = { ...req.body };
+    if (esGestorRestringido(req.sesion)) delete body.gestorCodigo;
+
+    lista[index] = { ...lista[index], ...body };
     await guardarJSON('usuarios', lista, sha);
-    res.json(lista[index]);
+    const { password, ...safe } = lista[index];
+    res.json(safe);
   } catch { res.status(500).json({ error: 'Error al actualizar usuario' }); }
 });
 
-app.delete('/api/usuarios/:id', async (req, res) => {
+app.delete('/api/usuarios/:id', requireAuth, requirePermiso('clientes.eliminar'), async (req, res) => {
   try {
     const actual = await leerJSON('usuarios', true);
-    const lista = actual ? actual.data.filter(u => u.id !== req.params.id) : [];
+    const lista = actual ? actual.data : [];
     const sha = actual ? actual.sha : null;
-    await guardarJSON('usuarios', lista, sha);
+
+    const usuario = lista.find(u => u.id === req.params.id);
+    if (!usuario) return res.status(404).json({ error: 'Usuario no encontrado' });
+
+    if (esGestorRestringido(req.sesion) && usuario.gestorCodigo !== req.sesion.usuario) {
+      return res.status(403).json({ error: 'Este cliente no fue invitado por ti' });
+    }
+
+    const filtrada = lista.filter(u => u.id !== req.params.id);
+    await guardarJSON('usuarios', filtrada, sha);
+
+    // Limpiar reservas y notificaciones del cliente
+    try {
+      const emailLower = (usuario.email || '').toLowerCase().trim();
+      const reservasData = await leerJSON('reservas', true);
+      if (reservasData) {
+        const reservasFiltradas = (reservasData.data || []).filter(r => (r.email || '').toLowerCase().trim() !== emailLower);
+        await guardarJSON('reservas', reservasFiltradas, reservasData.sha);
+      }
+      const notifsData = await leerJSON('notificaciones', true);
+      if (notifsData) {
+        const notifsFiltradas = (notifsData.data || []).filter(n => (n.email || '').toLowerCase().trim() !== emailLower);
+        await guardarJSON('notificaciones', notifsFiltradas, notifsData.sha);
+      }
+    } catch (e) {
+      console.warn('No se pudieron limpiar reservas/notifs del cliente:', e.message);
+    }
+
     res.json({ ok: true });
   } catch { res.status(500).json({ error: 'Error al eliminar usuario' }); }
+});
+
+// ==========================================
+// ENDPOINTS: MIS RESERVAS (CLIENTE)
+// ==========================================
+app.get('/api/mis-reservas', requireAuth, async (req, res) => {
+  try {
+    if (req.sesion.rol !== 'cliente') {
+      return res.status(403).json({ error: 'Solo para clientes' });
+    }
+    const data = await leerJSON('reservas');
+    const todas = data ? data.data : [];
+    const email = (req.sesion.email || '').toLowerCase().trim();
+    const mias = todas.filter(r => (r.email || '').toLowerCase().trim() === email);
+    res.json(mias);
+  } catch { res.status(500).json({ error: 'Error cargando reservas' }); }
 });
 
 // ==========================================
@@ -337,15 +590,17 @@ app.get('/api/origenes', async (req, res) => {
   const data = await leerJSON('origenes');
   res.json(data ? data.data : []);
 });
-app.post('/api/origenes', async (req, res) => {
+app.post('/api/origenes', requireAuth, requirePermiso('rutas.crear'), async (req, res) => {
   const actual = await leerJSON('origenes', true);
   const lista = actual ? actual.data : [];
-  if (lista.includes(req.body.nombre)) return res.status(400).json({ error: 'Ya existe' });
-  lista.push(req.body.nombre);
+  const nombre = String(req.body.nombre || '').trim();
+  if (!nombre) return res.status(400).json({ error: 'Nombre vacío' });
+  if (lista.includes(nombre)) return res.status(400).json({ error: 'Ya existe' });
+  lista.push(nombre);
   await guardarJSON('origenes', lista, actual?.sha);
   res.status(201).json(lista);
 });
-app.delete('/api/origenes/:nombre', async (req, res) => {
+app.delete('/api/origenes/:nombre', requireAuth, requirePermiso('rutas.eliminar'), async (req, res) => {
   const actual = await leerJSON('origenes', true);
   const lista = actual ? actual.data.filter(o => o !== req.params.nombre) : [];
   await guardarJSON('origenes', lista, actual?.sha);
@@ -356,15 +611,17 @@ app.get('/api/destinos', async (req, res) => {
   const data = await leerJSON('destinos');
   res.json(data ? data.data : []);
 });
-app.post('/api/destinos', async (req, res) => {
+app.post('/api/destinos', requireAuth, requirePermiso('rutas.crear'), async (req, res) => {
   const actual = await leerJSON('destinos', true);
   const lista = actual ? actual.data : [];
-  if (lista.includes(req.body.nombre)) return res.status(400).json({ error: 'Ya existe' });
-  lista.push(req.body.nombre);
+  const nombre = String(req.body.nombre || '').trim();
+  if (!nombre) return res.status(400).json({ error: 'Nombre vacío' });
+  if (lista.includes(nombre)) return res.status(400).json({ error: 'Ya existe' });
+  lista.push(nombre);
   await guardarJSON('destinos', lista, actual?.sha);
   res.status(201).json(lista);
 });
-app.delete('/api/destinos/:nombre', async (req, res) => {
+app.delete('/api/destinos/:nombre', requireAuth, requirePermiso('rutas.eliminar'), async (req, res) => {
   const actual = await leerJSON('destinos', true);
   const lista = actual ? actual.data.filter(d => d !== req.params.nombre) : [];
   await guardarJSON('destinos', lista, actual?.sha);
@@ -374,12 +631,12 @@ app.delete('/api/destinos/:nombre', async (req, res) => {
 // ==========================================
 // ENDPOINTS: CHOFERES
 // ==========================================
-app.get('/api/choferes', async (req, res) => {
+app.get('/api/choferes', requireAuth, requirePermiso('choferes.ver'), async (req, res) => {
   const data = await leerJSON('choferes');
   res.json(data ? data.data : []);
 });
 
-app.post('/api/choferes', async (req, res) => {
+app.post('/api/choferes', requireAuth, requirePermiso('choferes.crear'), async (req, res) => {
   const actual = await leerJSON('choferes', true);
   const lista = actual ? actual.data : [];
   const nuevo = { ...req.body, id: Date.now().toString() };
@@ -388,7 +645,7 @@ app.post('/api/choferes', async (req, res) => {
   res.status(201).json(nuevo);
 });
 
-app.put('/api/choferes/:id', async (req, res) => {
+app.put('/api/choferes/:id', requireAuth, requirePermiso('choferes.editar'), async (req, res) => {
   const actual = await leerJSON('choferes', true);
   const lista = actual ? actual.data : [];
   const index = lista.findIndex(c => c.id === req.params.id);
@@ -398,7 +655,7 @@ app.put('/api/choferes/:id', async (req, res) => {
   res.json(lista[index]);
 });
 
-app.delete('/api/choferes/:id', async (req, res) => {
+app.delete('/api/choferes/:id', requireAuth, requirePermiso('choferes.eliminar'), async (req, res) => {
   const actual = await leerJSON('choferes', true);
   const lista = actual ? actual.data.filter(c => c.id !== req.params.id) : [];
   await guardarJSON('choferes', lista, actual?.sha);
@@ -413,14 +670,18 @@ app.get('/api/guaguas', async (req, res) => {
     const data = await leerJSON('guaguas');
     const lista = data ? data.data : [];
     const { lista: migrada, migrado } = migrarGuaguasSiNecesario(lista);
-    res.json(migrado ? migrada : lista);
+    if (migrado && data?.sha) {
+      // Persistir migración si detectamos modelo viejo
+      try { await guardarJSON('guaguas', migrada, data.sha); } catch (e) { console.warn('No se pudo persistir migración:', e.message); }
+    }
+    res.json(migrada);
   } catch (error) {
     console.error('GET /api/guaguas', error);
     res.status(500).json({ error: 'Error cargando guaguas' });
   }
 });
 
-app.post('/api/guaguas', async (req, res) => {
+app.post('/api/guaguas', requireAuth, requirePermiso('guaguas.crear'), async (req, res) => {
   try {
     const actual = await leerJSON('guaguas', true);
     const sha = actual ? actual.sha : null;
@@ -432,7 +693,7 @@ app.post('/api/guaguas', async (req, res) => {
     const placa = (body.placa || body.id || '').toString().trim();
     if (!placa) return res.status(400).json({ error: 'Falta la placa' });
     const fecha = body.fecha;
-    if (!fecha) return res.status(400).json({ error: 'Falta la fecha' });
+    if (!esFechaISO(fecha)) return res.status(400).json({ error: 'Fecha inválida (YYYY-MM-DD)' });
 
     let guagua = lista.find(g => g.placa === placa || g.id === placa);
     const asientosTotales = body.asientos != null ? Number(body.asientos) : null;
@@ -478,7 +739,7 @@ app.post('/api/guaguas', async (req, res) => {
   }
 });
 
-app.put('/api/guaguas/:placa', async (req, res) => {
+app.put('/api/guaguas/:placa', requireAuth, requirePermiso('guaguas.editar'), async (req, res) => {
   try {
     const actual = await leerJSON('guaguas', true);
     const sha = actual ? actual.sha : null;
@@ -502,9 +763,9 @@ app.put('/api/guaguas/:placa', async (req, res) => {
   }
 });
 
-app.put('/api/guaguas/:placa/cambiar-placa', async (req, res) => {
+app.put('/api/guaguas/:placa/cambiar-placa', requireAuth, requirePermiso('guaguas.editar'), async (req, res) => {
   try {
-    const { nuevaPlaca } = req.body;
+    const { nuevaPlaca } = req.body || {};
     if (!nuevaPlaca) return res.status(400).json({ error: 'Falta la nueva placa' });
     const actual = await leerJSON('guaguas', true);
     const sha = actual ? actual.sha : null;
@@ -518,10 +779,28 @@ app.put('/api/guaguas/:placa/cambiar-placa', async (req, res) => {
       return res.status(400).json({ error: 'Ya existe una guagua con esa placa' });
     }
 
+    const placaVieja = lista[idx].placa;
     lista[idx].id = nuevaPlaca;
     lista[idx].placa = nuevaPlaca;
 
     await guardarJSON('guaguas', lista, sha);
+
+    // Actualizar reservas que referencian la placa vieja
+    try {
+      const reservasData = await leerJSON('reservas', true);
+      if (reservasData) {
+        let cambiadas = 0;
+        const reservas = (reservasData.data || []).map(r => {
+          if (r.guaguaId === placaVieja) { cambiadas++; return { ...r, guaguaId: nuevaPlaca }; }
+          return r;
+        });
+        if (cambiadas > 0) {
+          await guardarJSON('reservas', reservas, reservasData.sha);
+          console.log(`🔁 ${cambiadas} reserva(s) actualizadas a nueva placa ${nuevaPlaca}`);
+        }
+      }
+    } catch (e) { console.warn('No se pudieron actualizar reservas tras cambiar placa:', e.message); }
+
     res.json(lista[idx]);
   } catch (error) {
     console.error('PUT cambiar-placa', error);
@@ -529,7 +808,7 @@ app.put('/api/guaguas/:placa/cambiar-placa', async (req, res) => {
   }
 });
 
-app.delete('/api/guaguas/:placa', async (req, res) => {
+app.delete('/api/guaguas/:placa', requireAuth, requirePermiso('guaguas.eliminar'), async (req, res) => {
   try {
     const actual = await leerJSON('guaguas', true);
     const sha = actual ? actual.sha : null;
@@ -546,7 +825,7 @@ app.delete('/api/guaguas/:placa', async (req, res) => {
   }
 });
 
-app.delete('/api/guaguas/:placa/:fecha', async (req, res) => {
+app.delete('/api/guaguas/:placa/:fecha', requireAuth, requirePermiso('guaguas.editar'), async (req, res) => {
   try {
     const actual = await leerJSON('guaguas', true);
     const sha = actual ? actual.sha : null;
@@ -568,20 +847,30 @@ app.delete('/api/guaguas/:placa/:fecha', async (req, res) => {
 });
 
 // ==========================================
-// ENDPOINTS: RESERVAS (CON NOTIFICACIÓN AUTOMÁTICA)
+// ENDPOINTS: RESERVAS
 // ==========================================
-app.get('/api/reservas', async (req, res) => {
+app.get('/api/reservas', requireAuth, requirePermiso('reservas.ver'), async (req, res) => {
   try {
-    const data = await leerJSON('reservas');
-    res.json(data ? data.data : []);
+    const reservasData = await leerJSON('reservas');
+    const usuariosData = await leerJSON('usuarios');
+    const reservas = reservasData ? reservasData.data : [];
+    const usuarios = usuariosData ? usuariosData.data : [];
+    const visibles = filtrarReservasParaSesion(reservas, usuarios, req.sesion);
+    res.json(visibles);
   } catch { res.status(500).json({ error: 'Error cargando reservas' }); }
 });
 
-app.post('/api/reservas', async (req, res) => {
+app.post('/api/reservas', requireAuth, async (req, res) => {
   try {
-    const { guaguaId, cantidad, fechaViaje } = req.body;
-    if (!guaguaId || !cantidad || !fechaViaje) {
-      return res.status(400).json({ error: 'Faltan datos: guaguaId, cantidad y fechaViaje son obligatorios' });
+    // Solo clientes pueden crear reservas; el email y gestorCodigo salen del token
+    if (req.sesion.rol !== 'cliente') {
+      return res.status(403).json({ error: 'Solo clientes pueden reservar' });
+    }
+
+    const { guaguaId, cantidad, fechaViaje } = req.body || {};
+    const cantidadNum = Number(cantidad);
+    if (!guaguaId || !esFechaISO(fechaViaje) || !esEnteroPositivo(cantidadNum)) {
+      return res.status(400).json({ error: 'Faltan datos válidos: guaguaId, cantidad (entero ≥1) y fechaViaje (YYYY-MM-DD)' });
     }
 
     const guaguasData = await leerJSON('guaguas', true);
@@ -598,51 +887,55 @@ app.post('/api/reservas', async (req, res) => {
     }
 
     const dispActual = fechaObj.asientosDisp ?? guagua.asientos ?? 0;
-    if (dispActual < cantidad) {
+    if (dispActual < cantidadNum) {
       return res.status(400).json({ error: 'Sin asientos suficientes para esa fecha' });
     }
 
     const reservasData = await leerJSON('reservas', true);
     const reservas = reservasData ? reservasData.data : [];
 
+    // Email y gestorCodigo forzados desde el token
+    const emailToken = (req.sesion.email || '').toLowerCase().trim();
+    const gestorCodigo = req.sesion.gestorCodigo || null;
+
     const nuevaReserva = {
-      ...req.body,
+      nombre: req.sesion.nombre,
+      email: emailToken,
+      gestorCodigo,
+      ci: req.body.ci || '',
+      telefono: req.body.telefono || '',
+      guaguaId,
+      fechaViaje,
+      cantidad: cantidadNum,
       id: Date.now().toString(),
       codigo: 'VP-' + Math.random().toString(36).substring(2, 8).toUpperCase(),
-      total: (guagua.precio || 0) * cantidad,
+      total: (guagua.precio || 0) * cantidadNum,
       moneda: guagua.moneda || 'CUP',
       estado: 'pendiente',
       createdAt: new Date().toISOString()
     };
     reservas.push(nuevaReserva);
-    fechaObj.asientosDisp = dispActual - cantidad;
+    fechaObj.asientosDisp = dispActual - cantidadNum;
 
     await guardarJSON('reservas', reservas, reservasData?.sha);
     await guardarJSON('guaguas', guaguas, guaguasData.sha);
 
-    // ✅ NOTIFICACIÓN INTERNA PARA EL ADMIN
+    // Notificación automática
     const notifsData = await leerJSON('notificaciones', true);
     const notifs = notifsData ? notifsData.data : [];
     notifs.push({
       id: Date.now().toString() + '_notif',
       tipo: 'nueva_reserva',
-      mensaje: `🚌 Nueva reserva: ${nuevaReserva.nombre} reservó ${cantidad} asiento(s) para el viaje ${guagua.origen} → ${guagua.destino} (${fechaViaje}).`,
+      mensaje: `🚌 Nueva reserva: ${nuevaReserva.nombre} reservó ${cantidadNum} asiento(s) para el viaje ${guagua.origen} → ${guagua.destino} (${fechaViaje}).`,
       cliente: nuevaReserva.nombre,
       email: nuevaReserva.email,
+      gestorCodigo,
       codigoReserva: nuevaReserva.codigo,
       fecha: new Date().toISOString(),
       leida: false,
       informada: false
     });
     await guardarJSON('notificaciones', notifs, notifsData?.sha);
-
-    // ✅ PUSH AL CLIENTE: confirmación de reserva creada
-    enviarPushAUsuario(nuevaReserva.email, {
-      title: '✅ Reserva recibida',
-      body: `Tu reserva ${nuevaReserva.codigo} para ${guagua.origen} → ${guagua.destino} está pendiente de confirmación.`,
-      url: '/cliente.html',
-      icon: '/favicon.ico'
-    }).catch(e => console.warn('Push cliente falló:', e.message));
 
     res.status(201).json(nuevaReserva);
   } catch (error) {
@@ -651,7 +944,7 @@ app.post('/api/reservas', async (req, res) => {
   }
 });
 
-app.put('/api/reservas/:id', async (req, res) => {
+app.put('/api/reservas/:id', requireAuth, requirePermiso('reservas.gestionar'), async (req, res) => {
   try {
     const reservasData = await leerJSON('reservas', true);
     if (!reservasData) return res.status(500).json({ error: 'Error leyendo reservas' });
@@ -659,10 +952,20 @@ app.put('/api/reservas/:id', async (req, res) => {
     const index = reservas.findIndex(r => r.id === req.params.id);
     if (index === -1) return res.status(404).json({ error: 'No encontrada' });
 
+    const usuariosData = await leerJSON('usuarios');
+    const usuarios = usuariosData ? usuariosData.data : [];
+
+    // Verificar propiedad de la reserva para gestor
+    if (!puedeGestionarReserva(reservas[index], usuarios, req.sesion)) {
+      return res.status(403).json({ error: 'Esta reserva no pertenece a tus clientes' });
+    }
+
     const estadoAnterior = reservas[index].estado;
     const estadoNuevo = req.body.estado;
 
-    if (estadoNuevo === 'cancelada' && estadoAnterior !== 'cancelada') {
+    // Liberar asientos si pasa a cancelada/cancelada_admin/rechazada
+    const estadosQueLiberan = ['cancelada', 'cancelada_admin', 'rechazada'];
+    if (estadosQueLiberan.includes(estadoNuevo) && !estadosQueLiberan.includes(estadoAnterior)) {
       const guaguasData = await leerJSON('guaguas', true);
       if (guaguasData) {
         const guaguas = migrarGuaguasSiNecesario(guaguasData.data).lista;
@@ -679,55 +982,28 @@ app.put('/api/reservas/:id', async (req, res) => {
 
     reservas[index] = { ...reservas[index], ...req.body };
     await guardarJSON('reservas', reservas, reservasData.sha);
-
-    // ✅ PUSH AL CLIENTE SEGÚN NUEVO ESTADO
-    const reservaActualizada = reservas[index];
-    const mensajesPush = {
-      confirmada: {
-        title: '✅ Reserva confirmada',
-        body: `Tu reserva ${reservaActualizada.codigo} fue confirmada. ¡Buen viaje!`
-      },
-      cancelada: {
-        title: '❌ Reserva cancelada',
-        body: `Tu reserva ${reservaActualizada.codigo} fue cancelada.`
-      },
-      cancelada_admin: {
-        title: '🚫 Reserva cancelada por el administrador',
-        body: `Tu reserva ${reservaActualizada.codigo} fue cancelada. Motivo: ${reservaActualizada.motivoCancelacion || 'No especificado'}.`
-      },
-      rechazada: {
-        title: '❌ Reserva rechazada',
-        body: `Tu reserva ${reservaActualizada.codigo} fue rechazada. Motivo: ${reservaActualizada.motivoCancelacion || 'No especificado'}.`
-      },
-      completada: {
-        title: '🎉 Viaje completado',
-        body: `Gracias por viajar con Perdomos. ¡Esperamos verte pronto!`
-      }
-    };
-
-    if (estadoNuevo && mensajesPush[estadoNuevo] && estadoNuevo !== estadoAnterior) {
-      enviarPushAUsuario(reservaActualizada.email, {
-        ...mensajesPush[estadoNuevo],
-        url: '/cliente.html',
-        icon: '/favicon.ico'
-      }).catch(e => console.warn('Push estado falló:', e.message));
-    }
-
-    res.json(reservaActualizada);
+    res.json(reservas[index]);
   } catch (error) {
     console.error('PUT /api/reservas/:id', error);
     res.status(500).json({ error: 'Error al actualizar reserva' });
   }
 });
 
-app.delete('/api/reservas/:id', async (req, res) => {
+app.delete('/api/reservas/:id', requireAuth, requirePermiso('reservas.eliminar'), async (req, res) => {
   try {
     const reservasData = await leerJSON('reservas', true);
     if (!reservasData) return res.status(500).json({ error: 'Error leyendo reservas' });
     const reservas = reservasData.data;
     const reserva = reservas.find(r => r.id === req.params.id);
+    if (!reserva) return res.status(404).json({ error: 'No encontrada' });
 
-    if (reserva && ['pendiente', 'confirmada'].includes(reserva.estado)) {
+    const usuariosData = await leerJSON('usuarios');
+    const usuarios = usuariosData ? usuariosData.data : [];
+    if (!puedeGestionarReserva(reserva, usuarios, req.sesion)) {
+      return res.status(403).json({ error: 'Esta reserva no pertenece a tus clientes' });
+    }
+
+    if (['pendiente', 'confirmada'].includes(reserva.estado)) {
       const guaguasData = await leerJSON('guaguas', true);
       if (guaguasData) {
         const guaguas = migrarGuaguasSiNecesario(guaguasData.data).lista;
@@ -752,12 +1028,15 @@ app.delete('/api/reservas/:id', async (req, res) => {
 });
 
 // ==========================================
-// ENDPOINT: ESTADÍSTICAS
+// ENDPOINT: ESTADÍSTICAS (filtradas por gestor)
 // ==========================================
-app.get('/api/estadisticas', async (req, res) => {
+app.get('/api/estadisticas', requireAuth, requirePermiso('dashboard.ver'), async (req, res) => {
   try {
     const reservasData = await leerJSON('reservas');
-    const reservas = reservasData ? reservasData.data : [];
+    const usuariosData = await leerJSON('usuarios');
+    const todas = reservasData ? reservasData.data : [];
+    const usuarios = usuariosData ? usuariosData.data : [];
+    const reservas = filtrarReservasParaSesion(todas, usuarios, req.sesion);
 
     let totalVendidos = reservas.length;
     let cancelados = 0, completados = 0, pendientes = 0, canceladosAdmin = 0;
@@ -783,14 +1062,34 @@ app.get('/api/estadisticas', async (req, res) => {
 });
 
 // ==========================================
-// ENDPOINTS: NOTIFICACIONES
+// ENDPOINTS: NOTIFICACIONES (filtradas por gestor)
 // ==========================================
-app.get('/api/notificaciones', async (req, res) => {
-  const data = await leerJSON('notificaciones');
-  res.json(data ? data.data : []);
+app.get('/api/notificaciones', requireAuth, requirePermiso('notificaciones.ver'), async (req, res) => {
+  try {
+    const notifsData = await leerJSON('notificaciones');
+    const reservasData = await leerJSON('reservas');
+    const usuariosData = await leerJSON('usuarios');
+    const notifs = notifsData ? notifsData.data : [];
+    const reservas = reservasData ? reservasData.data : [];
+    const usuarios = usuariosData ? usuariosData.data : [];
+
+    if (!esGestorRestringido(req.sesion)) return res.json(notifs);
+
+    const misReservas = filtrarReservasParaSesion(reservas, usuarios, req.sesion);
+    const emails = new Set(misReservas.map(r => (r.email || '').toLowerCase().trim()));
+    const codigos = new Set(misReservas.map(r => r.codigo).filter(Boolean));
+
+    const visibles = notifs.filter(n => {
+      if (n.tipo === 'alerta_critica') return false;
+      if (n.email && emails.has(n.email.toLowerCase().trim())) return true;
+      if (n.codigoReserva && codigos.has(n.codigoReserva)) return true;
+      return false;
+    });
+    res.json(visibles);
+  } catch { res.status(500).json({ error: 'Error cargando notificaciones' }); }
 });
 
-app.post('/api/notificaciones', async (req, res) => {
+app.post('/api/notificaciones', requireAuth, requirePermiso('notificaciones.marcar'), async (req, res) => {
   const actual = await leerJSON('notificaciones', true);
   const lista = actual ? actual.data : [];
   const nueva = {
@@ -798,35 +1097,43 @@ app.post('/api/notificaciones', async (req, res) => {
     id: Date.now().toString(),
     fecha: new Date().toISOString(),
     leida: false,
-    informada: false
+    informada: false,
+    gestorCodigo: req.body.gestorCodigo || (req.sesion.rol === 'gestor' ? req.sesion.usuario : null)
   };
   lista.push(nueva);
   await guardarJSON('notificaciones', lista, actual?.sha);
-
-  // ✅ PUSH AL CLIENTE si la notificación tiene email
-  if (nueva.email) {
-    enviarPushAUsuario(nueva.email, {
-      title: nueva.tipo === 'nueva_reserva' ? '🎫 Nueva reserva' : '🔔 Notificación',
-      body: nueva.mensaje,
-      url: '/cliente.html',
-      icon: '/favicon.ico'
-    }).catch(e => console.warn('Push notif falló:', e.message));
-  }
-
   res.status(201).json(nueva);
 });
 
-app.put('/api/notificaciones/:id', async (req, res) => {
+app.put('/api/notificaciones/:id', requireAuth, requirePermiso('notificaciones.marcar'), async (req, res) => {
   const actual = await leerJSON('notificaciones', true);
   const lista = actual ? actual.data : [];
   const index = lista.findIndex(n => n.id === req.params.id);
   if (index === -1) return res.status(404).json({ error: 'No encontrada' });
+
+  // Gestor solo puede marcar las suyas
+  if (esGestorRestringido(req.sesion)) {
+    const n = lista[index];
+    const reservasData = await leerJSON('reservas');
+    const usuariosData = await leerJSON('usuarios');
+    const misReservas = filtrarReservasParaSesion(
+      reservasData ? reservasData.data : [],
+      usuariosData ? usuariosData.data : [],
+      req.sesion
+    );
+    const emails = new Set(misReservas.map(r => (r.email || '').toLowerCase().trim()));
+    const codigos = new Set(misReservas.map(r => r.codigo).filter(Boolean));
+    const esSuya = (n.email && emails.has(n.email.toLowerCase().trim())) ||
+                   (n.codigoReserva && codigos.has(n.codigoReserva));
+    if (!esSuya) return res.status(403).json({ error: 'Notificación ajena' });
+  }
+
   lista[index] = { ...lista[index], ...req.body };
   await guardarJSON('notificaciones', lista, actual?.sha);
   res.json(lista[index]);
 });
 
-app.delete('/api/notificaciones/:id', async (req, res) => {
+app.delete('/api/notificaciones/:id', requireAuth, requirePermiso('notificaciones.marcar'), async (req, res) => {
   const actual = await leerJSON('notificaciones', true);
   const lista = actual ? actual.data.filter(n => n.id !== req.params.id) : [];
   await guardarJSON('notificaciones', lista, actual?.sha);
@@ -834,127 +1141,55 @@ app.delete('/api/notificaciones/:id', async (req, res) => {
 });
 
 // ==========================================
-// ENDPOINTS: WEB PUSH (SUSCRIPCIÓN Y ENVÍO MANUAL)
-// ==========================================
-/**
- * POST /api/push/suscribir
- * Body: { email, suscripcion }
- * Guarda (o reemplaza) la suscripción push del usuario.
- */
-app.post('/api/push/suscribir', async (req, res) => {
-  try {
-    const { email, suscripcion } = req.body;
-    if (!email || !suscripcion || !suscripcion.endpoint) {
-      return res.status(400).json({ error: 'Faltan datos: email y suscripcion.endpoint son obligatorios' });
-    }
-
-    const data = await leerJSON('push_suscripciones', true);
-    const lista = data ? data.data : [];
-    const sha = data ? data.sha : null;
-
-    // Eliminar suscripciones del mismo endpoint (actualización) y del mismo email
-    const filtrada = lista.filter(s => s.endpoint !== suscripcion.endpoint);
-
-    filtrada.push({
-      email: String(email).toLowerCase().trim(),
-      endpoint: suscripcion.endpoint,
-      suscripcion,
-      createdAt: new Date().toISOString()
-    });
-
-    await guardarJSON('push_suscripciones', filtrada, sha);
-    console.log(`✅ Suscripción push guardada para ${email}`);
-    res.status(201).json({ ok: true });
-  } catch (error) {
-    console.error('POST /api/push/suscribir', error);
-    res.status(500).json({ error: 'Error al guardar suscripción' });
-  }
-});
-
-/**
- * POST /api/push/enviar
- * Body: { email, titulo, cuerpo, url? }
- * Envía una notificación push manual a un usuario.
- */
-app.post('/api/push/enviar', async (req, res) => {
-  try {
-    const { email, titulo, cuerpo, url } = req.body;
-    if (!email || !titulo || !cuerpo) {
-      return res.status(400).json({ error: 'Faltan datos: email, titulo y cuerpo son obligatorios' });
-    }
-    if (!VAPID_PUBLIC || !VAPID_PRIVATE) {
-      return res.status(500).json({ error: 'VAPID no configurado en el servidor' });
-    }
-
-    await enviarPushAUsuario(email, {
-      title: titulo,
-      body: cuerpo,
-      url: url || '/cliente.html',
-      icon: '/favicon.ico'
-    });
-
-    res.json({ ok: true, mensaje: 'Push enviado (puede haber suscripciones expiradas eliminadas)' });
-  } catch (error) {
-    console.error('POST /api/push/enviar', error);
-    res.status(500).json({ error: 'Error al enviar push' });
-  }
-});
-
-/**
- * GET /api/push/estado?email=...
- * Devuelve cuántas suscripciones activas tiene un email.
- */
-app.get('/api/push/estado', async (req, res) => {
-  try {
-    const email = String(req.query.email || '').toLowerCase().trim();
-    if (!email) return res.status(400).json({ error: 'Falta email' });
-    const data = await leerJSON('push_suscripciones');
-    const lista = data ? data.data : [];
-    const count = lista.filter(s => String(s.email).toLowerCase().trim() === email).length;
-    res.json({ email, suscripciones: count, vapidConfigurado: !!(VAPID_PUBLIC && VAPID_PRIVATE) });
-  } catch {
-    res.status(500).json({ error: 'Error consultando estado' });
-  }
-});
-
-// ==========================================
 // ENDPOINTS: VALORACIONES Y CONFIG
 // ==========================================
-app.get('/api/valoraciones', async (req, res) => {
+app.get('/api/valoraciones', requireAuth, requirePermiso('clientes.ver'), async (req, res) => {
   const data = await leerJSON('valoraciones');
   res.json(data ? data.data : []);
 });
-app.post('/api/valoraciones', async (req, res) => {
+app.post('/api/valoraciones', requireAuth, async (req, res) => {
   const actual = await leerJSON('valoraciones', true);
   const lista = actual ? actual.data : [];
-  const nueva = { ...req.body, id: Date.now().toString(), fecha: new Date().toISOString() };
+  const nueva = {
+    ...req.body,
+    id: Date.now().toString(),
+    fecha: new Date().toISOString(),
+    email: req.sesion.email || req.body.email,
+    nombreCliente: req.sesion.nombre || req.body.nombreCliente
+  };
   lista.push(nueva);
   await guardarJSON('valoraciones', lista, actual?.sha);
   res.status(201).json(nueva);
 });
 
-app.get('/api/credenciales', async (req, res) => {
+// Credenciales: NUNCA devolver password
+app.get('/api/credenciales', requireAuth, requirePermiso('credenciales.ver'), async (req, res) => {
   const data = await leerJSON('credenciales');
-  res.json(data ? data.data : []);
+  const lista = data ? data.data : [];
+  const safe = lista.map(({ password, ...rest }) => rest);
+  res.json(safe);
 });
-app.post('/api/credenciales', async (req, res) => {
+app.post('/api/credenciales', requireAuth, requirePermiso('*'), async (req, res) => {
+  // Solo admin (requirePermiso('*') falla para no-admin porque su matriz no incluye '*')
   const actual = await leerJSON('credenciales', true);
   const lista = actual ? actual.data : [];
   const nueva = { ...req.body, id: Date.now().toString() };
   lista.push(nueva);
   await guardarJSON('credenciales', lista, actual?.sha);
-  res.status(201).json(nueva);
+  const { password, ...safe } = nueva;
+  res.status(201).json(safe);
 });
-app.put('/api/credenciales/:id', async (req, res) => {
+app.put('/api/credenciales/:id', requireAuth, requirePermiso('*'), async (req, res) => {
   const actual = await leerJSON('credenciales', true);
   const lista = actual ? actual.data : [];
   const index = lista.findIndex(c => c.id === req.params.id);
   if (index === -1) return res.status(404).json({ error: 'No encontrada' });
   lista[index] = { ...lista[index], ...req.body };
   await guardarJSON('credenciales', lista, actual?.sha);
-  res.json(lista[index]);
+  const { password, ...safe } = lista[index];
+  res.json(safe);
 });
-app.delete('/api/credenciales/:id', async (req, res) => {
+app.delete('/api/credenciales/:id', requireAuth, requirePermiso('*'), async (req, res) => {
   const actual = await leerJSON('credenciales', true);
   const lista = actual ? actual.data.filter(c => c.id !== req.params.id) : [];
   await guardarJSON('credenciales', lista, actual?.sha);
@@ -965,7 +1200,8 @@ app.get('/api/config', async (req, res) => {
   const data = await leerJSON('config');
   res.json(data ? data.data : {});
 });
-app.put('/api/config', async (req, res) => {
+app.put('/api/config', requireAuth, requirePermiso('*'), async (req, res) => {
+  // Solo admin
   const actual = await leerJSON('config', true);
   await guardarJSON('config', req.body, actual?.sha);
   res.json({ mensaje: 'Config actualizada', config: req.body });
