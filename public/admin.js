@@ -13,26 +13,44 @@ const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
 
 // ==========================================
+// NORMALIZACIÓN (igual que en server.js)
+// ==========================================
+const norm = (s) => String(s || '').trim().toLowerCase();
+
+// ==========================================
 // TOKEN / SESIÓN
 // ==========================================
 const TOKEN_KEY = 'vp_admin_token';
 const USER_KEY  = 'vp_admin_user';
 
 function getToken() { return sessionStorage.getItem(TOKEN_KEY); }
+
 function setSesion(token, usuario) {
+  // Limpiar antes de guardar para evitar sesiones mezcladas
+  sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(USER_KEY);
   sessionStorage.setItem(TOKEN_KEY, token);
   sessionStorage.setItem(USER_KEY, JSON.stringify(usuario));
   CURRENT_USER = usuario;
 }
+
 function limpiarSesion() {
   sessionStorage.removeItem(TOKEN_KEY);
   sessionStorage.removeItem(USER_KEY);
+  sessionStorage.removeItem('reservaEscaneadaActual');
   CURRENT_USER = null;
+  // Limpiar estado en memoria para no mostrar datos de la sesión anterior
+  USUARIOS = []; RESERVAS = []; NOTIFICACIONES = [];
+  CREDENCIALES = []; VALORACIONES = [];
+  GUAGUAS = []; GUAGUAS_AGRUPADAS = [];
+  CHOFERES = []; ORIGENES = []; DESTINOS = [];
+  PWA_CONFIG = {};
+  reservaEscaneadaActual = null;
 }
 
 /**
- * fetch autenticado. Añade Bearer token y Content-Type.
- * Si recibe 401, cierra sesión y vuelve al login.
+ * fetch autenticado. Añade Bearer token y Content-Type si hay body.
+ * Si 401 → limpia sesión y vuelve al login.
  */
 async function apiFetch(url, opts = {}) {
   const token = getToken();
@@ -74,7 +92,7 @@ function hoyISO() {
 
 function formatFecha(str) {
   if (!str) return '?';
-  const partes = str.split('-');
+  const partes = String(str).split('-');
   if (partes.length !== 3) return str;
   const [y, m, d] = partes.map(Number);
   const dias = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
@@ -88,9 +106,9 @@ function escapeHtml(str) {
 }
 
 // ==========================================
-// FILTRO POR GESTOR (defensa en profundidad;
-// el backend ya filtra, pero mantenemos esto
-// por si en algún momento se sirve sin filtro)
+// FILTRO POR GESTOR (defensa en profundidad)
+// El backend ya filtra, pero esto protege ante
+// respuestas inesperadas o versiones viejas.
 // ==========================================
 function esGestorRestringido() {
   return !!(CURRENT_USER && CURRENT_USER.rol === 'gestor' && CURRENT_USER.usuario);
@@ -98,19 +116,17 @@ function esGestorRestringido() {
 
 function clientesVisibles() {
   if (!esGestorRestringido()) return USUARIOS;
-  const miUsuario = CURRENT_USER.usuario;
-  return USUARIOS.filter(u => u.gestorCodigo === miUsuario);
+  const g = norm(CURRENT_USER.usuario);
+  return USUARIOS.filter(u => norm(u.gestorCodigo) === g);
 }
 
 function reservasVisibles() {
   if (!esGestorRestringido()) return RESERVAS;
-  const miUsuario = CURRENT_USER.usuario;
-  const emailsVisibles = new Set(
-    clientesVisibles().map(u => (u.email || '').toLowerCase().trim())
-  );
+  const g = norm(CURRENT_USER.usuario);
+  const emailsVisibles = new Set(clientesVisibles().map(u => norm(u.email)));
   return RESERVAS.filter(r => {
-    if (r.gestorCodigo) return r.gestorCodigo === miUsuario;
-    return emailsVisibles.has((r.email || '').toLowerCase().trim());
+    if (r.gestorCodigo) return norm(r.gestorCodigo) === g;
+    return emailsVisibles.has(norm(r.email));
   });
 }
 
@@ -118,11 +134,10 @@ function puedeGestionarReserva(reserva) {
   if (!CURRENT_USER) return false;
   if (CURRENT_USER.rol === 'admin') return true;
   if (CURRENT_USER.rol === 'gestor') {
-    if (reserva.gestorCodigo) return reserva.gestorCodigo === CURRENT_USER.usuario;
-    const emailsVisibles = new Set(
-      clientesVisibles().map(u => (u.email || '').toLowerCase().trim())
-    );
-    return emailsVisibles.has((reserva.email || '').toLowerCase().trim());
+    const g = norm(CURRENT_USER.usuario);
+    if (reserva.gestorCodigo) return norm(reserva.gestorCodigo) === g;
+    const emailsVisibles = new Set(clientesVisibles().map(u => norm(u.email)));
+    return emailsVisibles.has(norm(reserva.email));
   }
   return false;
 }
@@ -130,11 +145,11 @@ function puedeGestionarReserva(reserva) {
 function notificacionesVisibles() {
   if (!esGestorRestringido()) return NOTIFICACIONES;
   const misReservas = reservasVisibles();
-  const emails = new Set(misReservas.map(r => (r.email || '').toLowerCase().trim()));
+  const emails = new Set(misReservas.map(r => norm(r.email)));
   const codigos = new Set(misReservas.map(r => r.codigo).filter(Boolean));
   return NOTIFICACIONES.filter(n => {
     if (n.tipo === 'alerta_critica') return false;
-    if (n.email && emails.has(n.email.toLowerCase().trim())) return true;
+    if (n.email && emails.has(norm(n.email))) return true;
     if (n.codigoReserva && codigos.has(n.codigoReserva)) return true;
     return false;
   });
@@ -254,8 +269,6 @@ $('#btn-logout').addEventListener('click', async () => {
   if (pollingInterval) { clearInterval(pollingInterval); pollingInterval = null; }
   if (notifPollingInterval) { clearInterval(notifPollingInterval); notifPollingInterval = null; }
   if (html5QrCode) { html5QrCode.stop().then(() => { html5QrCode.clear(); html5QrCode = null; }).catch(()=>{}); }
-  sessionStorage.removeItem('reservaEscaneadaActual');
-  reservaEscaneadaActual = null;
   const u = $('#login-user'); if (u) u.value = '';
   const p = $('#login-pass'); if (p) p.value = '';
 });
@@ -335,6 +348,17 @@ async function cargarTodo() {
     CHOFERES       = await fetchSafe('/api/choferes', []);
     NOTIFICACIONES = await fetchSafe('/api/notificaciones', []);
     PWA_CONFIG     = (await fetchSafe('/api/config', {})) || {};
+
+    // 🚨 Detección de fuga: si soy gestor y el backend me devolvió clientes ajenos,
+    // filtramos de emergencia y avisamos en consola.
+    if (esGestorRestringido()) {
+      const g = norm(CURRENT_USER.usuario);
+      const ajenos = USUARIOS.filter(u => norm(u.gestorCodigo) && norm(u.gestorCodigo) !== g);
+      if (ajenos.length > 0) {
+        console.error('🚨 BACKEND NO FILTRÓ. Clientes ajenos recibidos:', ajenos);
+        USUARIOS = USUARIOS.filter(u => !norm(u.gestorCodigo) || norm(u.gestorCodigo) === g);
+      }
+    }
 
     agruparGuaguas();
     renderDashboard(); renderRutas(); renderGuaguas(); renderChoferes();
@@ -657,7 +681,7 @@ function renderClientes() {
   }
 
   cont.innerHTML = avisoGestor + lista.map(u => {
-    const reservasCliente = reservasVisibles().filter(r => (r.email || '').toLowerCase().trim() === (u.email || '').toLowerCase().trim());
+    const reservasCliente = reservasVisibles().filter(r => norm(r.email) === norm(u.email));
     const numReservas = reservasCliente.length;
     const totalGastado = reservasCliente
       .filter(r => r.estado !== 'cancelada' && r.estado !== 'cancelada_admin')
@@ -692,7 +716,7 @@ window.eliminarCliente = async (id) => {
   if (typeof requirePermiso === 'function' && !requirePermiso('clientes.eliminar')) return;
   if (esGestorRestringido()) {
     const cliente = USUARIOS.find(u => u.id === id);
-    if (!cliente || cliente.gestorCodigo !== CURRENT_USER.usuario) {
+    if (!cliente || norm(cliente.gestorCodigo) !== norm(CURRENT_USER.usuario)) {
       alert('⛔ Este cliente no fue invitado por ti.');
       return;
     }
@@ -707,7 +731,7 @@ window.editarCliente = (id) => {
   if (typeof requirePermiso === 'function' && !requirePermiso('clientes.editar')) return;
   if (esGestorRestringido()) {
     const cliente = USUARIOS.find(u => u.id === id);
-    if (!cliente || cliente.gestorCodigo !== CURRENT_USER.usuario) {
+    if (!cliente || norm(cliente.gestorCodigo) !== norm(CURRENT_USER.usuario)) {
       alert('⛔ Este cliente no fue invitado por ti.');
       return;
     }
@@ -1220,3 +1244,19 @@ async function onQrEscaneado(codigo) {
 
 window.iniciarEscaner = iniciarEscaner;
 window.guardarGuagua = guardarGuagua;
+
+// ==========================================
+// DIAGNÓSTICO (opcional, útil para depurar)
+// ==========================================
+window.diagnosticoSesion = async () => {
+  try {
+    const res = await apiFetch('/api/diagnostico/sesion');
+    const data = await res.json();
+    console.log('🩺 Diagnóstico de sesión:', data);
+    console.table(data.mios.map(u => ({ tipo: 'MÍO', nombre: u.nombre, gestorCodigo: u.gestorCodigo })));
+    console.table(data.ajenos.map(u => ({ tipo: 'AJENO', nombre: u.nombre, gestorCodigo: u.gestorCodigo })));
+    return data;
+  } catch (e) {
+    console.error('Error en diagnóstico:', e);
+  }
+};
