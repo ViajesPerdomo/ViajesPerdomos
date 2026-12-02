@@ -117,5 +117,17 @@
     "fecha": "2026-12-02T17:14:49.954Z",
     "leida": true,
     "informada": true
+  },
+  {
+    "tipo": "info",
+    "mensaje": "Reserva VP-Q2C2S2 marcada como confirmada.",
+    "cliente": "Gricel",
+    "email": "dgrisel940@gmail.com",
+    "codigoReserva": "VP-Q2C2S2",
+    "id": "1796231767499",
+    "fecha": "2026-12-02T17:16:07.499Z",
+    "leida": false,
+    "informada": false,
+    "gestorId": "1796225021568"
   }
 ]
