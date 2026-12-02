@@ -94,5 +94,16 @@
     "fecha": "2026-12-02T15:02:21.496Z",
     "leida": true,
     "informada": false
+  },
+  {
+    "tipo": "reserva_afectada",
+    "mensaje": "Reserva VP-5J830G rechazada por el administrador. Motivo: Si",
+    "cliente": "Gricel",
+    "email": "dgrisel940@gmail.com",
+    "codigoReserva": "VP-5J830G",
+    "id": "1796224833280",
+    "fecha": "2026-12-02T15:20:33.280Z",
+    "leida": false,
+    "informada": false
   }
 ]
