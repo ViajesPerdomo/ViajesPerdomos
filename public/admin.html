@@ -14,126 +14,62 @@
       --border: #e2e8f0; --success: #16a34a; --danger: #dc2626; --warning: #d97706;
       --radius: 12px;
     }
-    body {
-      font-family: 'Segoe UI', system-ui, sans-serif;
-      background: var(--bg); color: var(--text);
-      min-height: 100vh;
-    }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
 
-    /* ---------- LOGIN ---------- */
-    #login-screen {
-      position: fixed; inset: 0; background: var(--primary-dark);
-      display: flex; align-items: center; justify-content: center; padding: 1.5rem;
-      z-index: 9000;
-    }
+    /* LOGIN */
+    #login-screen { position: fixed; inset: 0; background: var(--primary-dark); display: flex; align-items: center; justify-content: center; padding: 1.5rem; z-index: 9000; }
     #login-screen.hidden { display: none; }
-    .login-card {
-      background: white; border-radius: var(--radius); padding: 2rem;
-      width: 100%; max-width: 380px; box-shadow: 0 20px 50px rgba(0,0,0,0.3);
-    }
+    .login-card { background: white; border-radius: var(--radius); padding: 2rem; width: 100%; max-width: 380px; box-shadow: 0 20px 50px rgba(0,0,0,0.3); }
     .login-card h1 { color: var(--primary); text-align: center; margin-bottom: 0.25rem; font-size: 1.6rem; }
     .login-card p.sub { text-align: center; color: var(--muted); margin-bottom: 1.5rem; font-size: 0.9rem; }
     .input-group { margin-bottom: 1rem; }
     .input-group label { display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 0.3rem; color: var(--muted); }
-    .input-group input, .input-group select, .input-group textarea {
-      width: 100%; padding: 0.75rem; border: 1px solid var(--border);
-      border-radius: 8px; font-size: 1rem; font-family: inherit;
-    }
-    .btn-primary {
-      background: var(--primary); color: white; border: none;
-      padding: 0.8rem 1.2rem; border-radius: 8px; font-weight: 700;
-      cursor: pointer; font-size: 1rem; transition: background 0.2s;
-    }
+    .input-group input, .input-group select, .input-group textarea { width: 100%; padding: 0.75rem; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem; font-family: inherit; }
+    .btn-primary { background: var(--primary); color: white; border: none; padding: 0.8rem 1.2rem; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 1rem; transition: background 0.2s; }
     .btn-primary:hover { background: var(--primary-dark); }
     .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
     #btn-login { width: 100%; }
 
-    /* ---------- APP LAYOUT ---------- */
+    /* APP */
     #app { display: none; min-height: 100vh; }
     #app.visible { display: flex; }
 
-    /* SIDEBAR */
-    #sidebar {
-      position: fixed; top: 0; left: 0; bottom: 0; width: 250px;
-      background: var(--primary-dark); color: white; z-index: 5000;
-      display: flex; flex-direction: column;
-      transform: translateX(-100%); transition: transform 0.3s ease;
-    }
+    #sidebar { position: fixed; top: 0; left: 0; bottom: 0; width: 250px; background: var(--primary-dark); color: white; z-index: 5000; display: flex; flex-direction: column; transform: translateX(-100%); transition: transform 0.3s ease; }
     #sidebar.open { transform: translateX(0); }
-    .sidebar-header {
-      padding: 1.2rem 1rem; border-bottom: 1px solid rgba(255,255,255,0.1);
-      display: flex; align-items: center; justify-content: space-between;
-    }
+    .sidebar-header { padding: 1.2rem 1rem; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: space-between; }
     .sidebar-header h2 { font-size: 1.1rem; }
-    #btn-close-sidebar {
-      background: none; border: none; color: white; font-size: 1.3rem; cursor: pointer;
-    }
+    #btn-close-sidebar { background: none; border: none; color: white; font-size: 1.3rem; cursor: pointer; }
     .nav-list { list-style: none; padding: 0.5rem 0; flex: 1; overflow-y: auto; }
-    .nav-item {
-      padding: 0.85rem 1.2rem; cursor: pointer; display: flex; align-items: center;
-      gap: 0.7rem; font-weight: 500; transition: background 0.2s;
-      border-left: 4px solid transparent;
-    }
+    .nav-item { padding: 0.85rem 1.2rem; cursor: pointer; display: flex; align-items: center; gap: 0.7rem; font-weight: 500; transition: background 0.2s; border-left: 4px solid transparent; }
     .nav-item:hover { background: rgba(255,255,255,0.08); }
     .nav-item.active { background: rgba(255,255,255,0.15); border-left-color: var(--accent); }
     .sidebar-footer { padding: 1rem; border-top: 1px solid rgba(255,255,255,0.1); }
-    #btn-logout {
-      width: 100%; background: rgba(220,38,38,0.2); color: #fca5a5;
-      border: 1px solid rgba(220,38,38,0.4); padding: 0.6rem; border-radius: 8px;
-      cursor: pointer; font-weight: 700;
-    }
+    #btn-logout { width: 100%; background: rgba(220,38,38,0.2); color: #fca5a5; border: 1px solid rgba(220,38,38,0.4); padding: 0.6rem; border-radius: 8px; cursor: pointer; font-weight: 700; }
     #btn-logout:hover { background: rgba(220,38,38,0.35); }
-
-    #sidebar-overlay {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.5);
-      z-index: 4000; display: none;
-    }
+    #sidebar-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 4000; display: none; }
     #sidebar-overlay.open { display: block; }
 
-    /* MAIN */
     #main-content { flex: 1; display: flex; flex-direction: column; width: 100%; }
-    .topbar {
-      background: var(--primary); color: white; padding: 0.85rem 1rem;
-      display: flex; align-items: center; justify-content: space-between;
-      position: sticky; top: 0; z-index: 500;
-    }
+    .topbar { background: var(--primary); color: white; padding: 0.85rem 1rem; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 500; }
     .topbar-left { display: flex; align-items: center; gap: 1rem; }
     .topbar > div:last-child { display: flex; align-items: center; gap: 0.5rem; }
-    #btn-menu {
-      background: none; border: none; color: white; font-size: 1.4rem; cursor: pointer;
-    }
+    #btn-menu { background: none; border: none; color: white; font-size: 1.4rem; cursor: pointer; }
     #topbar-title { font-weight: 800; font-size: 1.1rem; }
-    #notif-badge {
-      display: none; background: var(--danger); color: white;
-      padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700;
-    }
-
-    #toast-banner {
-      display: none; background: var(--warning); color: white;
-      padding: 0.5rem 1rem; text-align: center; font-size: 0.9rem; cursor: pointer;
-      font-weight: 600;
-    }
+    #notif-badge { display: none; background: var(--danger); color: white; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; }
+    #toast-banner { display: none; background: var(--warning); color: white; padding: 0.5rem 1rem; text-align: center; font-size: 0.9rem; cursor: pointer; font-weight: 600; }
 
     .view { display: none; padding: 1rem; max-width: 1200px; margin: 0 auto; width: 100%; }
     .view.active { display: block; animation: fadeIn 0.25s; }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
-    /* CARDS Y UTILIDADES */
     .card { background: var(--card); border-radius: var(--radius); padding: 1.2rem; box-shadow: 0 2px 8px rgba(0,0,0,0.05); margin-bottom: 1rem; }
     .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
     .stat-card { background: white; padding: 1.2rem; border-radius: var(--radius); text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
     .stat-card .num { font-size: 2rem; font-weight: 800; color: var(--primary); }
     .stat-card .lbl { font-size: 0.85rem; color: var(--muted); }
-    #aviso-gestor {
-      display: none; background: #ecfeff; border: 1px solid #a5f3fc;
-      color: #155e75; padding: 0.7rem; border-radius: 8px; margin-bottom: 1rem;
-      font-size: 0.9rem;
-    }
+    #aviso-gestor { display: none; background: #ecfeff; border: 1px solid #a5f3fc; color: #155e75; padding: 0.7rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.9rem; }
 
-    .item-card {
-      background: white; border-radius: var(--radius); padding: 1rem;
-      margin-bottom: 0.8rem; box-shadow: 0 2px 6px rgba(0,0,0,0.05);
-    }
+    .item-card { background: white; border-radius: var(--radius); padding: 1rem; margin-bottom: 0.8rem; box-shadow: 0 2px 6px rgba(0,0,0,0.05); }
     .item-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
     .item-title { font-weight: 800; font-size: 1rem; }
     .item-price { font-weight: 800; color: var(--primary); }
@@ -171,21 +107,10 @@
     .filters-row label { font-size: 0.75rem; font-weight: 700; color: var(--muted); display: block; margin-bottom: 0.2rem; }
     .filters-row input, .filters-row select { width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 8px; }
 
-    /* MODALES */
-    .modal-overlay {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.6);
-      display: none; align-items: center; justify-content: center;
-      z-index: 8000; padding: 1rem;
-    }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 8000; padding: 1rem; }
     .modal-overlay.open { display: flex; }
-    .modal {
-      background: white; border-radius: var(--radius); width: 100%; max-width: 520px;
-      max-height: 92vh; overflow-y: auto; display: flex; flex-direction: column;
-    }
-    .modal-header {
-      background: var(--primary); color: white; padding: 1rem;
-      display: flex; justify-content: space-between; align-items: center;
-    }
+    .modal { background: white; border-radius: var(--radius); width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto; display: flex; flex-direction: column; }
+    .modal-header { background: var(--primary); color: white; padding: 1rem; display: flex; justify-content: space-between; align-items: center; }
     .modal-header h3 { font-size: 1.1rem; }
     .modal-header button { background: none; border: none; color: white; font-size: 1.2rem; cursor: pointer; }
     .modal-body { padding: 1rem; display: flex; flex-direction: column; gap: 0.8rem; }
@@ -205,7 +130,7 @@
 </head>
 <body>
 
-  <!-- ========== LOGIN ========== -->
+  <!-- LOGIN -->
   <div id="login-screen">
     <div class="login-card">
       <h1>🚌 Viajes Perdomo</h1>
@@ -222,7 +147,7 @@
     </div>
   </div>
 
-  <!-- ========== APP ========== -->
+  <!-- APP -->
   <div id="app">
     <div id="sidebar-overlay"></div>
 
@@ -265,7 +190,7 @@
         🔔 Tienes <strong id="toast-count">0</strong> notificaciones nuevas. Haz clic aquí.
       </div>
 
-      <!-- ========== DASHBOARD ========== -->
+      <!-- DASHBOARD -->
       <section id="view-dashboard" class="view active">
         <div id="aviso-gestor"></div>
         <div class="stat-grid">
@@ -287,7 +212,7 @@
         </div>
       </section>
 
-      <!-- ========== RUTAS ========== -->
+      <!-- RUTAS -->
       <section id="view-rutas" class="view">
         <div class="card">
           <h3 style="margin-bottom: 0.7rem; color: var(--primary);">Orígenes</h3>
@@ -307,13 +232,12 @@
         </div>
       </section>
 
-      <!-- ========== GUAGUAS ========== -->
+      <!-- GUAGUAS -->
       <section id="view-guaguas" class="view">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
           <h2 style="color: var(--primary);">Guaguas</h2>
           <button class="btn-primary" id="btn-nueva-guagua">➕ Nueva Guagua</button>
         </div>
-
         <div class="filters-row">
           <div>
             <label>Estado</label>
@@ -352,11 +276,10 @@
             <button class="btn-secondary" onclick="limpiarFiltrosGuaguas()" style="width: 100%;">Limpiar</button>
           </div>
         </div>
-
         <div id="lista-guaguas"></div>
       </section>
 
-      <!-- ========== CHOFERES ========== -->
+      <!-- CHOFERES -->
       <section id="view-choferes" class="view">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
           <h2 style="color: var(--primary);">Choferes</h2>
@@ -365,7 +288,7 @@
         <div id="lista-choferes"></div>
       </section>
 
-      <!-- ========== RESERVAS ========== -->
+      <!-- RESERVAS -->
       <section id="view-reservas" class="view">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
           <h2 style="color: var(--primary);">Reservas</h2>
@@ -377,7 +300,7 @@
         <div id="lista-reservas"></div>
       </section>
 
-      <!-- ========== CLIENTES ========== -->
+      <!-- CLIENTES -->
       <section id="view-clientes" class="view">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
           <h2 style="color: var(--primary);">Clientes</h2>
@@ -389,7 +312,7 @@
         <div id="lista-clientes"></div>
       </section>
 
-      <!-- ========== CREDENCIALES ========== -->
+      <!-- CREDENCIALES -->
       <section id="view-credenciales" class="view">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
           <h2 style="color: var(--primary);">Credenciales</h2>
@@ -398,7 +321,7 @@
         <div id="lista-credenciales"></div>
       </section>
 
-      <!-- ========== NOTIFICACIONES ========== -->
+      <!-- NOTIFICACIONES -->
       <section id="view-notificaciones" class="view">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
           <h2 style="color: var(--primary);">Notificaciones</h2>
@@ -407,7 +330,7 @@
         <div id="lista-notificaciones"></div>
       </section>
 
-      <!-- ========== ESCÁNER ========== -->
+      <!-- ESCÁNER -->
       <section id="view-escaner" class="view">
         <div class="card">
           <h2 style="color: var(--primary); margin-bottom: 0.8rem;">📷 Escanear QR de reserva</h2>
@@ -419,7 +342,7 @@
         </div>
       </section>
 
-      <!-- ========== PERSONALIZAR PWA ========== -->
+      <!-- PERSONALIZAR -->
       <section id="view-personalizar" class="view">
         <div class="card">
           <h2 style="color: var(--primary); margin-bottom: 1rem;">🎨 Personalizar PWA</h2>
@@ -449,22 +372,22 @@
         </div>
       </section>
 
-      <!-- ========== DIAGNÓSTICO ========== -->
+      <!-- DIAGNÓSTICO -->
       <section id="view-diagnostico" class="view">
         <div class="card">
           <h2 style="color: var(--primary); margin-bottom: 0.8rem;">🩺 Diagnóstico de sesión</h2>
           <p style="color: var(--muted); font-size: 0.9rem; margin-bottom: 1rem;">
-            Muestra qué clientes ve el backend para tu usuario. Útil para verificar que el filtrado por gestor funciona.
+            Muestra qué ve el servidor para tu usuario. Útil para verificar el aislamiento por gestor.
           </p>
           <button class="btn-primary" onclick="ejecutarDiagnostico()">Ejecutar diagnóstico</button>
           <pre id="diagnostico-output" style="margin-top: 1rem; background: #f8fafc; padding: 1rem; border-radius: 8px; font-size: 0.8rem; overflow-x: auto; white-space: pre-wrap;"></pre>
         </div>
       </section>
 
-    </div><!-- /main-content -->
-  </div><!-- /app -->
+    </div>
+  </div>
 
-  <!-- ========== MODAL GUAGUA ========== -->
+  <!-- MODAL GUAGUA -->
   <div class="modal-overlay" id="modal-guagua">
     <div class="modal">
       <div class="modal-header">
@@ -473,14 +396,11 @@
       </div>
       <div class="modal-body">
         <div id="g-aviso-edicion" style="display:none; background:#fef3c7; color:#92400e; padding:0.5rem; border-radius:6px; font-size:0.85rem;">
-          Estás editando una guagua existente. Si cambias la placa, se actualizarán las reservas asociadas.
+          Estás editando una guagua existente.
         </div>
         <input type="hidden" id="g-id" />
         <div class="grid-2">
-          <div class="input-group">
-            <label>Placa *</label>
-            <input type="text" id="g-placa" />
-          </div>
+          <div class="input-group"><label>Placa *</label><input type="text" id="g-placa" /></div>
           <div class="input-group">
             <label>Estado</label>
             <select id="g-estado">
@@ -494,43 +414,21 @@
           <input type="text" id="g-motivo-taller" />
         </div>
         <div class="grid-2">
-          <div class="input-group">
-            <label>Origen</label>
-            <select id="g-origen"></select>
-          </div>
-          <div class="input-group">
-            <label>Destino</label>
-            <select id="g-destino"></select>
-          </div>
+          <div class="input-group"><label>Origen</label><select id="g-origen"></select></div>
+          <div class="input-group"><label>Destino</label><select id="g-destino"></select></div>
         </div>
         <div class="grid-3">
-          <div class="input-group">
-            <label>Precio</label>
-            <input type="number" id="g-precio" />
-          </div>
+          <div class="input-group"><label>Precio</label><input type="number" id="g-precio" /></div>
           <div class="input-group">
             <label>Moneda</label>
-            <select id="g-moneda">
-              <option value="CUP">CUP</option>
-              <option value="MLC">MLC</option>
-            </select>
+            <select id="g-moneda"><option value="CUP">CUP</option><option value="MLC">MLC</option></select>
           </div>
-          <div class="input-group">
-            <label>Asientos</label>
-            <input type="number" id="g-asientos" />
-          </div>
+          <div class="input-group"><label>Asientos</label><input type="number" id="g-asientos" /></div>
         </div>
         <div class="grid-2">
-          <div class="input-group">
-            <label>Hora de salida</label>
-            <input type="time" id="g-salida" />
-          </div>
-          <div class="input-group">
-            <label>Duración (horas)</label>
-            <input type="number" id="g-duracion" step="0.5" />
-          </div>
+          <div class="input-group"><label>Hora de salida</label><input type="time" id="g-salida" /></div>
+          <div class="input-group"><label>Duración (horas)</label><input type="number" id="g-duracion" step="0.5" /></div>
         </div>
-
         <div class="input-group">
           <label>Tipo de programación</label>
           <select id="g-tipo-programacion">
@@ -538,12 +436,10 @@
             <option value="recurrente">Recurrente (días de la semana)</option>
           </select>
         </div>
-
         <div id="programacion-unica" class="input-group">
-          <label>Fechas (separadas por coma, formato YYYY-MM-DD)</label>
+          <label>Fechas (separadas por coma, YYYY-MM-DD)</label>
           <textarea id="g-fechas-unicas" rows="3" placeholder="2026-01-15, 2026-01-20"></textarea>
         </div>
-
         <div id="programacion-recurrente" style="display:none;">
           <label style="font-size: 0.8rem; font-weight: 700; color: var(--muted); margin-bottom: 0.3rem; display: block;">Días de la semana</label>
           <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
@@ -556,7 +452,6 @@
             <label><input type="checkbox" class="dia-rec" value="6" /> Sáb</label>
           </div>
         </div>
-
         <div class="input-group">
           <label>Imagen (URL o base64)</label>
           <input type="text" id="g-imagen" placeholder="https://..." />
@@ -570,7 +465,7 @@
     </div>
   </div>
 
-  <!-- ========== MODAL CHOFER ========== -->
+  <!-- MODAL CHOFER -->
   <div class="modal-overlay" id="modal-chofer">
     <div class="modal">
       <div class="modal-header">
@@ -579,28 +474,13 @@
       </div>
       <div class="modal-body">
         <input type="hidden" id="chofer-id" />
-        <div class="input-group">
-          <label>Nombre</label>
-          <input type="text" id="chofer-nombre" />
-        </div>
+        <div class="input-group"><label>Nombre</label><input type="text" id="chofer-nombre" /></div>
         <div class="grid-2">
-          <div class="input-group">
-            <label>Teléfono</label>
-            <input type="tel" id="chofer-telefono" />
-          </div>
-          <div class="input-group">
-            <label>CI</label>
-            <input type="text" id="chofer-ci" />
-          </div>
+          <div class="input-group"><label>Teléfono</label><input type="tel" id="chofer-telefono" /></div>
+          <div class="input-group"><label>CI</label><input type="text" id="chofer-ci" /></div>
         </div>
-        <div class="input-group">
-          <label>Licencia</label>
-          <input type="text" id="chofer-licencia" />
-        </div>
-        <div class="input-group">
-          <label>Guagua asignada (placa)</label>
-          <input type="text" id="chofer-guagua" />
-        </div>
+        <div class="input-group"><label>Licencia</label><input type="text" id="chofer-licencia" /></div>
+        <div class="input-group"><label>Guagua asignada (placa)</label><input type="text" id="chofer-guagua" /></div>
       </div>
       <div class="modal-footer">
         <button class="btn-secondary" data-close-modal="modal-chofer">Cancelar</button>
@@ -609,7 +489,7 @@
     </div>
   </div>
 
-  <!-- ========== MODAL CLIENTE ========== -->
+  <!-- MODAL CLIENTE -->
   <div class="modal-overlay" id="modal-cliente">
     <div class="modal">
       <div class="modal-header">
@@ -618,18 +498,9 @@
       </div>
       <div class="modal-body">
         <input type="hidden" id="cliente-id" />
-        <div class="input-group">
-          <label>Nombre</label>
-          <input type="text" id="cliente-nombre" />
-        </div>
-        <div class="input-group">
-          <label>Email</label>
-          <input type="email" id="cliente-email" />
-        </div>
-        <div class="input-group">
-          <label>Teléfono</label>
-          <input type="tel" id="cliente-telefono" />
-        </div>
+        <div class="input-group"><label>Nombre</label><input type="text" id="cliente-nombre" /></div>
+        <div class="input-group"><label>Email</label><input type="email" id="cliente-email" /></div>
+        <div class="input-group"><label>Teléfono</label><input type="tel" id="cliente-telefono" /></div>
         <div class="input-group" id="cliente-gestor-group" style="display:none;">
           <label>Gestor asignado</label>
           <select id="cliente-gestor"></select>
@@ -642,7 +513,7 @@
     </div>
   </div>
 
-  <!-- ========== MODAL CREDENCIAL ========== -->
+  <!-- MODAL CREDENCIAL -->
   <div class="modal-overlay" id="modal-credencial">
     <div class="modal">
       <div class="modal-header">
@@ -650,18 +521,9 @@
         <button data-close-modal="modal-credencial">✕</button>
       </div>
       <div class="modal-body">
-        <div class="input-group">
-          <label>Nombre</label>
-          <input type="text" id="cred-nombre" />
-        </div>
-        <div class="input-group">
-          <label>Usuario</label>
-          <input type="text" id="cred-usuario" />
-        </div>
-        <div class="input-group">
-          <label>Contraseña</label>
-          <input type="password" id="cred-password" />
-        </div>
+        <div class="input-group"><label>Nombre</label><input type="text" id="cred-nombre" /></div>
+        <div class="input-group"><label>Usuario</label><input type="text" id="cred-usuario" /></div>
+        <div class="input-group"><label>Contraseña</label><input type="password" id="cred-password" /></div>
         <div class="input-group">
           <label>Rol</label>
           <select id="cred-rol">
@@ -679,7 +541,7 @@
     </div>
   </div>
 
-  <!-- ========== MODAL MOTIVO (rechazo/cancelación) ========== -->
+  <!-- MODAL MOTIVO -->
   <div class="modal-overlay" id="modal-motivo">
     <div class="modal">
       <div class="modal-header">
@@ -701,13 +563,12 @@
     </div>
   </div>
 
-  <!-- ========== SCRIPTS ========== -->
+  <!-- SCRIPTS -->
   <script src="/permisos.js"></script>
   <script src="/admin.js"></script>
 
   <script>
-    // Funciones extra que admin.js no define pero admin.html necesita
-    // (se exponen aquí para no ensuciar admin.js)
+    // Funciones auxiliares que admin.html necesita y admin.js no define
 
     // ---------- CHOFERES ----------
     window.guardarChofer = async () => {
@@ -741,9 +602,8 @@
         telefono: $('#cliente-telefono').value.trim()
       };
       if (!body.nombre || !body.email) return alert('Nombre y email son obligatorios');
-      // Si es admin, puede asignar gestor
       const gestorSel = $('#cliente-gestor');
-      if (gestorSel && gestorSel.value) body.gestorCodigo = gestorSel.value;
+      if (gestorSel && gestorSel.value) body.gestorId = gestorSel.value;
       try {
         const url = id ? `/api/usuarios/${id}` : '/api/usuarios';
         const method = id ? 'PUT' : 'POST';
@@ -757,7 +617,6 @@
       } catch (e) { alert(e.message || 'Error al guardar cliente'); }
     };
 
-    // Abrir modal nuevo cliente
     document.getElementById('btn-nuevo-cliente')?.addEventListener('click', () => {
       if (typeof requirePermiso === 'function' && !requirePermiso('clientes.crear')) return;
       $('#cliente-id').value = '';
@@ -767,20 +626,19 @@
       const group = $('#cliente-gestor-group');
       const sel = $('#cliente-gestor');
       if (group && sel) {
-        if (typeof esGestorRestringido === 'function' && esGestorRestringido()) {
-          group.style.display = 'none'; // gestor no elige, se asigna solo
+        if (typeof esGestor === 'function' && esGestor()) {
+          group.style.display = 'none';
         } else {
           group.style.display = 'block';
           sel.innerHTML = '<option value="">-- Sin asignar --</option>' +
             (CREDENCIALES || []).filter(c => (c.rol || '').toLowerCase() === 'gestor')
-              .map(c => `<option value="${c.usuario}">${c.nombre || c.usuario} (${c.usuario})</option>`).join('');
+              .map(c => `<option value="${c.id}">${c.nombre || c.usuario} (ID: ${c.id})</option>`).join('');
         }
       }
       $('#modal-titulo-cliente').textContent = 'Nuevo Cliente';
       $('#modal-cliente').classList.add('open');
     });
 
-    // Abrir modal nuevo chofer
     document.getElementById('btn-nuevo-chofer')?.addEventListener('click', () => {
       if (typeof requirePermiso === 'function' && !requirePermiso('choferes.crear')) return;
       $('#chofer-id').value = '';
