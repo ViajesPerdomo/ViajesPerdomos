@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "id": "1796231642673",
+    "nombre": "Gricel",
+    "email": "dgrisel940@gmail.com",
+    "password": "123",
+    "gestorId": "1796225021568",
+    "gestorCodigo": "LisvaniaD"
+  }
+]
