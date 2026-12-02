@@ -27,10 +27,15 @@ const cache = {
 };
 
 // ==========================================
-// SESIONES EN MEMORIA (token → {usuario, rol, exp})
+// NORMALIZACIÓN (case-insensitive + trim)
+// ==========================================
+const norm = (s) => String(s || '').trim().toLowerCase();
+
+// ==========================================
+// SESIONES EN MEMORIA
 // ==========================================
 const SESIONES = new Map();
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 h
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 function crearSesion(payload) {
   const token = crypto.randomUUID();
@@ -51,7 +56,7 @@ function limpiarSesionesExpiradas() {
 setInterval(limpiarSesionesExpiradas, 10 * 60 * 1000);
 
 // ==========================================
-// PERMISOS (matriz copiada de permisos.js)
+// PERMISOS
 // ==========================================
 const PERMISOS = {
   admin: ['*'],
@@ -73,6 +78,16 @@ const PERMISOS = {
   ],
   chofer: ['dashboard.ver', 'reservas.ver', 'notificaciones.ver', 'escaner.usar'],
 };
+
+const ROLES_VALIDOS = ['admin', 'gestor', 'auditor', 'chofer'];
+const ROL_ALIAS = { 'administrador': 'admin', 'administrator': 'admin' };
+
+function normalizarRol(rolRaw) {
+  const r = String(rolRaw || '').trim().toLowerCase();
+  if (ROL_ALIAS[r]) return ROL_ALIAS[r];
+  if (ROLES_VALIDOS.includes(r)) return r;
+  return 'gestor'; // fallback seguro
+}
 
 function puedeRol(rol, accion) {
   const set = PERMISOS[rol];
@@ -105,7 +120,7 @@ function requirePermiso(accion) {
 // ==========================================
 // RATE LIMIT SIMPLE (auth)
 // ==========================================
-const intentosAuth = new Map(); // ip → {count, reset}
+const intentosAuth = new Map();
 function rateLimitAuth(req, res, next) {
   const ip = req.ip || req.connection?.remoteAddress || 'unknown';
   const ahora = Date.now();
@@ -120,42 +135,45 @@ function rateLimitAuth(req, res, next) {
 }
 
 // ==========================================
-// HELPERS DE VISIBILIDAD (gestor)
+// HELPERS DE VISIBILIDAD POR GESTOR
 // ==========================================
 function esGestorRestringido(sesion) {
   return !!(sesion && sesion.rol === 'gestor' && sesion.usuario);
 }
 
 function emailsDeClientesDelGestor(usuarios, gestorUsuario) {
+  const g = norm(gestorUsuario);
   return new Set(
     (usuarios || [])
-      .filter(u => u.gestorCodigo === gestorUsuario)
-      .map(u => (u.email || '').toLowerCase().trim())
+      .filter(u => norm(u.gestorCodigo) === g)
+      .map(u => norm(u.email))
   );
 }
 
 function filtrarReservasParaSesion(reservas, usuarios, sesion) {
   if (!esGestorRestringido(sesion)) return reservas;
-  const miUsuario = sesion.usuario;
-  const emails = emailsDeClientesDelGestor(usuarios, miUsuario);
+  const g = norm(sesion.usuario);
+  const emails = emailsDeClientesDelGestor(usuarios, g);
   return reservas.filter(r => {
-    if (r.gestorCodigo) return r.gestorCodigo === miUsuario;
-    return emails.has((r.email || '').toLowerCase().trim());
+    if (r.gestorCodigo) return norm(r.gestorCodigo) === g;
+    return emails.has(norm(r.email));
   });
 }
 
 function filtrarUsuariosParaSesion(usuarios, sesion) {
   if (!esGestorRestringido(sesion)) return usuarios;
-  return usuarios.filter(u => u.gestorCodigo === sesion.usuario);
+  const g = norm(sesion.usuario);
+  return usuarios.filter(u => norm(u.gestorCodigo) === g);
 }
 
 function puedeGestionarReserva(reserva, usuarios, sesion) {
   if (!sesion) return false;
   if (sesion.rol === 'admin') return true;
   if (sesion.rol === 'gestor') {
-    if (reserva.gestorCodigo) return reserva.gestorCodigo === sesion.usuario;
-    const emails = emailsDeClientesDelGestor(usuarios, sesion.usuario);
-    return emails.has((reserva.email || '').toLowerCase().trim());
+    const g = norm(sesion.usuario);
+    if (reserva.gestorCodigo) return norm(reserva.gestorCodigo) === g;
+    const emails = emailsDeClientesDelGestor(usuarios, g);
+    return emails.has(norm(reserva.email));
   }
   return false;
 }
@@ -207,10 +225,8 @@ async function guardarJSON(nombreArchivo, contenidoJSON, shaExistente = null) {
     return JSON.stringify(body);
   };
 
-  // Intento 1
   let res = await githubApi(`${nombreArchivo}.json`, { method: 'PUT', body: construirBody(shaExistente) });
 
-  // Si 409 (sha desactualizado), reintentar una vez con sha fresco
   if (res.status === 409) {
     const fresco = await leerJSON(nombreArchivo, true);
     if (fresco?.sha) {
@@ -226,7 +242,7 @@ async function guardarJSON(nombreArchivo, contenidoJSON, shaExistente = null) {
       cache[nombreArchivo] = { data: contenidoJSON, sha: data.content.sha };
       return true;
     }
-  } catch { /* fallback abajo */ }
+  } catch { /* fallback */ }
 
   await leerJSON(nombreArchivo, true);
   return true;
@@ -346,8 +362,6 @@ async function inicializarDatos() {
 // ==========================================
 // ENDPOINTS: AUTH
 // ==========================================
-
-// Login de CLIENTE (contra usuarios.json)
 app.post('/api/auth/login', rateLimitAuth, async (req, res) => {
   try {
     const { email, password } = req.body || {};
@@ -356,8 +370,7 @@ app.post('/api/auth/login', rateLimitAuth, async (req, res) => {
     const data = await leerJSON('usuarios');
     const usuarios = data ? data.data : [];
     const usuario = usuarios.find(u =>
-      (u.email || '').toLowerCase() === String(email).toLowerCase().trim() &&
-      u.password === password
+      norm(u.email) === norm(email) && u.password === password
     );
     if (!usuario) return res.status(401).json({ error: 'Credenciales incorrectas' });
 
@@ -377,7 +390,6 @@ app.post('/api/auth/login', rateLimitAuth, async (req, res) => {
   } catch { res.status(500).json({ error: 'Error al iniciar sesión' }); }
 });
 
-// Login de STAFF (contra credenciales.json)
 app.post('/api/auth/login-admin', rateLimitAuth, async (req, res) => {
   try {
     const { usuario, password } = req.body || {};
@@ -385,50 +397,62 @@ app.post('/api/auth/login-admin', rateLimitAuth, async (req, res) => {
 
     const data = await leerJSON('credenciales', true);
     const lista = data ? data.data : [];
-    const encontrado = lista.find(c => c.usuario === usuario && c.password === password);
+    const encontrado = lista.find(c =>
+      norm(c.usuario) === norm(usuario) && c.password === password
+    );
     if (!encontrado) return res.status(401).json({ error: 'Credenciales incorrectas' });
 
+    const rol = normalizarRol(encontrado.rol);
+    if (encontrado.rol && norm(encontrado.rol) !== rol) {
+      console.warn(`⚠️ Credencial "${encontrado.usuario}" tenía rol "${encontrado.rol}"; normalizado a "${rol}".`);
+    }
+
     const token = crearSesion({
-      id: encontrado.id, usuario: encontrado.usuario,
+      id: encontrado.id,
+      usuario: String(encontrado.usuario || '').trim(),
       nombre: encontrado.nombre || encontrado.usuario,
-      rol: encontrado.rol || 'gestor'
+      rol
     });
 
     res.json({
       mensaje: 'Login exitoso',
       token,
       usuario: {
-        id: encontrado.id, usuario: encontrado.usuario,
-        nombre: encontrado.nombre, rol: encontrado.rol
+        id: encontrado.id,
+        usuario: String(encontrado.usuario || '').trim(),
+        nombre: encontrado.nombre,
+        rol
       }
     });
   } catch { res.status(500).json({ error: 'Error al iniciar sesión' }); }
 });
 
-// Registro de cliente (público, pero valida gestor)
 app.post('/api/auth/register', rateLimitAuth, async (req, res) => {
   try {
     const { nombre, email, password, gestorCodigo } = req.body || {};
     if (!nombre || !email || !password) return res.status(400).json({ error: 'Faltan datos' });
     if (!gestorCodigo) return res.status(400).json({ error: 'Debes seleccionar un gestor' });
 
-    // Validar que el gestor exista
     const credData = await leerJSON('credenciales');
     const credenciales = credData ? credData.data : [];
-    const gestorValido = credenciales.some(c => c.rol === 'gestor' && c.usuario === gestorCodigo);
-    if (!gestorValido) return res.status(400).json({ error: 'Gestor no válido' });
+    const gestorEncontrado = credenciales.find(c =>
+      normalizarRol(c.rol) === 'gestor' && norm(c.usuario) === norm(gestorCodigo)
+    );
+    if (!gestorEncontrado) return res.status(400).json({ error: 'Gestor no válido' });
 
     const data = await leerJSON('usuarios', true);
     const usuarios = data ? data.data : [];
     const sha = data ? data.sha : null;
-    if (usuarios.find(u => (u.email || '').toLowerCase() === String(email).toLowerCase().trim())) {
+    if (usuarios.find(u => norm(u.email) === norm(email))) {
       return res.status(400).json({ error: 'Correo registrado' });
     }
 
     const nuevoUsuario = {
       id: Date.now().toString(),
-      nombre, email: String(email).toLowerCase().trim(),
-      password, gestorCodigo
+      nombre,
+      email: norm(email),
+      password,
+      gestorCodigo: String(gestorEncontrado.usuario).trim() // canónico de credenciales
     };
     usuarios.push(nuevoUsuario);
     await guardarJSON('usuarios', usuarios, sha);
@@ -449,7 +473,6 @@ app.post('/api/auth/register', rateLimitAuth, async (req, res) => {
   } catch { res.status(500).json({ error: 'Error al registrar' }); }
 });
 
-// Logout
 app.post('/api/auth/logout', requireAuth, (req, res) => {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
@@ -465,8 +488,8 @@ app.get('/api/gestores', async (req, res) => {
     const data = await leerJSON('credenciales');
     const credenciales = data ? data.data : [];
     const gestores = credenciales
-      .filter(c => c.rol === 'gestor')
-      .map(c => ({ usuario: c.usuario, nombre: c.nombre }));
+      .filter(c => normalizarRol(c.rol) === 'gestor')
+      .map(c => ({ usuario: String(c.usuario || '').trim(), nombre: c.nombre || c.usuario }));
     res.json(gestores);
   } catch { res.status(500).json({ error: 'Error al leer gestores' }); }
 });
@@ -479,7 +502,6 @@ app.get('/api/usuarios', requireAuth, requirePermiso('clientes.ver'), async (req
     const data = await leerJSON('usuarios');
     let lista = data ? data.data : [];
     lista = filtrarUsuariosParaSesion(lista, req.sesion);
-    // Nunca devolver password
     lista = lista.map(({ password, ...rest }) => rest);
     res.json(lista);
   } catch { res.status(500).json({ error: 'Error al leer usuarios' }); }
@@ -490,15 +512,19 @@ app.post('/api/usuarios', requireAuth, requirePermiso('clientes.crear'), async (
     const actual = await leerJSON('usuarios', true);
     const lista = actual ? actual.data : [];
     const sha = actual ? actual.sha : null;
-    if (lista.find(u => (u.email || '').toLowerCase() === String(req.body.email || '').toLowerCase().trim())) {
+    if (lista.find(u => norm(u.email) === norm(req.body.email))) {
       return res.status(400).json({ error: 'Correo ya registrado' });
     }
-    // Un gestor solo puede crear clientes asignados a él
     let gestorCodigo = req.body.gestorCodigo;
     if (req.sesion.rol === 'gestor') {
-      gestorCodigo = req.sesion.usuario;
+      gestorCodigo = req.sesion.usuario; // un gestor solo crea clientes suyos
     }
-    const nuevo = { ...req.body, gestorCodigo, id: Date.now().toString(), email: String(req.body.email || '').toLowerCase().trim() };
+    const nuevo = {
+      ...req.body,
+      gestorCodigo: String(gestorCodigo || '').trim(),
+      id: Date.now().toString(),
+      email: norm(req.body.email)
+    };
     lista.push(nuevo);
     await guardarJSON('usuarios', lista, sha);
     const { password, ...safe } = nuevo;
@@ -514,12 +540,10 @@ app.put('/api/usuarios/:id', requireAuth, requirePermiso('clientes.editar'), asy
     const index = lista.findIndex(u => u.id === req.params.id);
     if (index === -1) return res.status(404).json({ error: 'Usuario no encontrado' });
 
-    // Un gestor solo puede editar sus clientes
-    if (esGestorRestringido(req.sesion) && lista[index].gestorCodigo !== req.sesion.usuario) {
+    if (esGestorRestringido(req.sesion) && norm(lista[index].gestorCodigo) !== norm(req.sesion.usuario)) {
       return res.status(403).json({ error: 'Este cliente no fue invitado por ti' });
     }
 
-    // No permitir cambiar gestorCodigo desde un gestor
     const body = { ...req.body };
     if (esGestorRestringido(req.sesion)) delete body.gestorCodigo;
 
@@ -539,24 +563,23 @@ app.delete('/api/usuarios/:id', requireAuth, requirePermiso('clientes.eliminar')
     const usuario = lista.find(u => u.id === req.params.id);
     if (!usuario) return res.status(404).json({ error: 'Usuario no encontrado' });
 
-    if (esGestorRestringido(req.sesion) && usuario.gestorCodigo !== req.sesion.usuario) {
+    if (esGestorRestringido(req.sesion) && norm(usuario.gestorCodigo) !== norm(req.sesion.usuario)) {
       return res.status(403).json({ error: 'Este cliente no fue invitado por ti' });
     }
 
     const filtrada = lista.filter(u => u.id !== req.params.id);
     await guardarJSON('usuarios', filtrada, sha);
 
-    // Limpiar reservas y notificaciones del cliente
     try {
-      const emailLower = (usuario.email || '').toLowerCase().trim();
+      const emailLower = norm(usuario.email);
       const reservasData = await leerJSON('reservas', true);
       if (reservasData) {
-        const reservasFiltradas = (reservasData.data || []).filter(r => (r.email || '').toLowerCase().trim() !== emailLower);
+        const reservasFiltradas = (reservasData.data || []).filter(r => norm(r.email) !== emailLower);
         await guardarJSON('reservas', reservasFiltradas, reservasData.sha);
       }
       const notifsData = await leerJSON('notificaciones', true);
       if (notifsData) {
-        const notifsFiltradas = (notifsData.data || []).filter(n => (n.email || '').toLowerCase().trim() !== emailLower);
+        const notifsFiltradas = (notifsData.data || []).filter(n => norm(n.email) !== emailLower);
         await guardarJSON('notificaciones', notifsFiltradas, notifsData.sha);
       }
     } catch (e) {
@@ -577,9 +600,8 @@ app.get('/api/mis-reservas', requireAuth, async (req, res) => {
     }
     const data = await leerJSON('reservas');
     const todas = data ? data.data : [];
-    const email = (req.sesion.email || '').toLowerCase().trim();
-    const mias = todas.filter(r => (r.email || '').toLowerCase().trim() === email);
-    res.json(mias);
+    const email = norm(req.sesion.email);
+    res.json(todas.filter(r => norm(r.email) === email));
   } catch { res.status(500).json({ error: 'Error cargando reservas' }); }
 });
 
@@ -671,7 +693,6 @@ app.get('/api/guaguas', async (req, res) => {
     const lista = data ? data.data : [];
     const { lista: migrada, migrado } = migrarGuaguasSiNecesario(lista);
     if (migrado && data?.sha) {
-      // Persistir migración si detectamos modelo viejo
       try { await guardarJSON('guaguas', migrada, data.sha); } catch (e) { console.warn('No se pudo persistir migración:', e.message); }
     }
     res.json(migrada);
@@ -785,7 +806,6 @@ app.put('/api/guaguas/:placa/cambiar-placa', requireAuth, requirePermiso('guagua
 
     await guardarJSON('guaguas', lista, sha);
 
-    // Actualizar reservas que referencian la placa vieja
     try {
       const reservasData = await leerJSON('reservas', true);
       if (reservasData) {
@@ -862,7 +882,6 @@ app.get('/api/reservas', requireAuth, requirePermiso('reservas.ver'), async (req
 
 app.post('/api/reservas', requireAuth, async (req, res) => {
   try {
-    // Solo clientes pueden crear reservas; el email y gestorCodigo salen del token
     if (req.sesion.rol !== 'cliente') {
       return res.status(403).json({ error: 'Solo clientes pueden reservar' });
     }
@@ -894,8 +913,7 @@ app.post('/api/reservas', requireAuth, async (req, res) => {
     const reservasData = await leerJSON('reservas', true);
     const reservas = reservasData ? reservasData.data : [];
 
-    // Email y gestorCodigo forzados desde el token
-    const emailToken = (req.sesion.email || '').toLowerCase().trim();
+    const emailToken = norm(req.sesion.email);
     const gestorCodigo = req.sesion.gestorCodigo || null;
 
     const nuevaReserva = {
@@ -920,7 +938,6 @@ app.post('/api/reservas', requireAuth, async (req, res) => {
     await guardarJSON('reservas', reservas, reservasData?.sha);
     await guardarJSON('guaguas', guaguas, guaguasData.sha);
 
-    // Notificación automática
     const notifsData = await leerJSON('notificaciones', true);
     const notifs = notifsData ? notifsData.data : [];
     notifs.push({
@@ -955,7 +972,6 @@ app.put('/api/reservas/:id', requireAuth, requirePermiso('reservas.gestionar'), 
     const usuariosData = await leerJSON('usuarios');
     const usuarios = usuariosData ? usuariosData.data : [];
 
-    // Verificar propiedad de la reserva para gestor
     if (!puedeGestionarReserva(reservas[index], usuarios, req.sesion)) {
       return res.status(403).json({ error: 'Esta reserva no pertenece a tus clientes' });
     }
@@ -963,7 +979,6 @@ app.put('/api/reservas/:id', requireAuth, requirePermiso('reservas.gestionar'), 
     const estadoAnterior = reservas[index].estado;
     const estadoNuevo = req.body.estado;
 
-    // Liberar asientos si pasa a cancelada/cancelada_admin/rechazada
     const estadosQueLiberan = ['cancelada', 'cancelada_admin', 'rechazada'];
     if (estadosQueLiberan.includes(estadoNuevo) && !estadosQueLiberan.includes(estadoAnterior)) {
       const guaguasData = await leerJSON('guaguas', true);
@@ -1028,7 +1043,7 @@ app.delete('/api/reservas/:id', requireAuth, requirePermiso('reservas.eliminar')
 });
 
 // ==========================================
-// ENDPOINT: ESTADÍSTICAS (filtradas por gestor)
+// ENDPOINT: ESTADÍSTICAS
 // ==========================================
 app.get('/api/estadisticas', requireAuth, requirePermiso('dashboard.ver'), async (req, res) => {
   try {
@@ -1062,7 +1077,7 @@ app.get('/api/estadisticas', requireAuth, requirePermiso('dashboard.ver'), async
 });
 
 // ==========================================
-// ENDPOINTS: NOTIFICACIONES (filtradas por gestor)
+// ENDPOINTS: NOTIFICACIONES
 // ==========================================
 app.get('/api/notificaciones', requireAuth, requirePermiso('notificaciones.ver'), async (req, res) => {
   try {
@@ -1076,12 +1091,12 @@ app.get('/api/notificaciones', requireAuth, requirePermiso('notificaciones.ver')
     if (!esGestorRestringido(req.sesion)) return res.json(notifs);
 
     const misReservas = filtrarReservasParaSesion(reservas, usuarios, req.sesion);
-    const emails = new Set(misReservas.map(r => (r.email || '').toLowerCase().trim()));
+    const emails = new Set(misReservas.map(r => norm(r.email)));
     const codigos = new Set(misReservas.map(r => r.codigo).filter(Boolean));
 
     const visibles = notifs.filter(n => {
       if (n.tipo === 'alerta_critica') return false;
-      if (n.email && emails.has(n.email.toLowerCase().trim())) return true;
+      if (n.email && emails.has(norm(n.email))) return true;
       if (n.codigoReserva && codigos.has(n.codigoReserva)) return true;
       return false;
     });
@@ -1111,7 +1126,6 @@ app.put('/api/notificaciones/:id', requireAuth, requirePermiso('notificaciones.m
   const index = lista.findIndex(n => n.id === req.params.id);
   if (index === -1) return res.status(404).json({ error: 'No encontrada' });
 
-  // Gestor solo puede marcar las suyas
   if (esGestorRestringido(req.sesion)) {
     const n = lista[index];
     const reservasData = await leerJSON('reservas');
@@ -1121,9 +1135,9 @@ app.put('/api/notificaciones/:id', requireAuth, requirePermiso('notificaciones.m
       usuariosData ? usuariosData.data : [],
       req.sesion
     );
-    const emails = new Set(misReservas.map(r => (r.email || '').toLowerCase().trim()));
+    const emails = new Set(misReservas.map(r => norm(r.email)));
     const codigos = new Set(misReservas.map(r => r.codigo).filter(Boolean));
-    const esSuya = (n.email && emails.has(n.email.toLowerCase().trim())) ||
+    const esSuya = (n.email && emails.has(norm(n.email))) ||
                    (n.codigoReserva && codigos.has(n.codigoReserva));
     if (!esSuya) return res.status(403).json({ error: 'Notificación ajena' });
   }
@@ -1162,7 +1176,6 @@ app.post('/api/valoraciones', requireAuth, async (req, res) => {
   res.status(201).json(nueva);
 });
 
-// Credenciales: NUNCA devolver password
 app.get('/api/credenciales', requireAuth, requirePermiso('credenciales.ver'), async (req, res) => {
   const data = await leerJSON('credenciales');
   const lista = data ? data.data : [];
@@ -1170,10 +1183,13 @@ app.get('/api/credenciales', requireAuth, requirePermiso('credenciales.ver'), as
   res.json(safe);
 });
 app.post('/api/credenciales', requireAuth, requirePermiso('*'), async (req, res) => {
-  // Solo admin (requirePermiso('*') falla para no-admin porque su matriz no incluye '*')
   const actual = await leerJSON('credenciales', true);
   const lista = actual ? actual.data : [];
-  const nueva = { ...req.body, id: Date.now().toString() };
+  const nueva = {
+    ...req.body,
+    id: Date.now().toString(),
+    rol: normalizarRol(req.body.rol)
+  };
   lista.push(nueva);
   await guardarJSON('credenciales', lista, actual?.sha);
   const { password, ...safe } = nueva;
@@ -1184,7 +1200,9 @@ app.put('/api/credenciales/:id', requireAuth, requirePermiso('*'), async (req, r
   const lista = actual ? actual.data : [];
   const index = lista.findIndex(c => c.id === req.params.id);
   if (index === -1) return res.status(404).json({ error: 'No encontrada' });
-  lista[index] = { ...lista[index], ...req.body };
+  const body = { ...req.body };
+  if (body.rol != null) body.rol = normalizarRol(body.rol);
+  lista[index] = { ...lista[index], ...body };
   await guardarJSON('credenciales', lista, actual?.sha);
   const { password, ...safe } = lista[index];
   res.json(safe);
@@ -1201,10 +1219,27 @@ app.get('/api/config', async (req, res) => {
   res.json(data ? data.data : {});
 });
 app.put('/api/config', requireAuth, requirePermiso('*'), async (req, res) => {
-  // Solo admin
   const actual = await leerJSON('config', true);
   await guardarJSON('config', req.body, actual?.sha);
   res.json({ mensaje: 'Config actualizada', config: req.body });
+});
+
+// ==========================================
+// ENDPOINT: DIAGNÓSTICO DE SESIÓN
+// ==========================================
+app.get('/api/diagnostico/sesion', requireAuth, async (req, res) => {
+  try {
+    const usuarios = (await leerJSON('usuarios'))?.data || [];
+    const miUsuario = norm(req.sesion.usuario);
+    const mios = usuarios.filter(u => norm(u.gestorCodigo) === miUsuario);
+    const ajenos = usuarios.filter(u => norm(u.gestorCodigo) && norm(u.gestorCodigo) !== miUsuario);
+    res.json({
+      sesion: req.sesion,
+      totalUsuarios: usuarios.length,
+      mios: mios.map(u => ({ nombre: u.nombre, email: u.email, gestorCodigo: u.gestorCodigo })),
+      ajenos: ajenos.map(u => ({ nombre: u.nombre, email: u.email, gestorCodigo: u.gestorCodigo }))
+    });
+  } catch { res.status(500).json({ error: 'Error en diagnóstico' }); }
 });
 
 // ==========================================
