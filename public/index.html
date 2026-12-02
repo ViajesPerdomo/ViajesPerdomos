@@ -7,9 +7,18 @@
     <meta name="description" content="Perdomos - Reserva tus pasajes de ómnibus nacionales de forma rápida y segura. Consulta horarios, rutas y paga al abordar.">
     <meta name="google-site-verification" content="7tGxVoiZL_OpU4Tg2ZNCj1pdye3cLbqai8codlf2OMU" />
     <title>Perdomos - Pasajes de ómnibus nacionales</title>
-    
-    <link rel="manifest" href='data:application/manifest+json,{"name":"Perdomos","short_name":"Perdomos","start_url":"./","display":"standalone","background_color":"%230f172a","theme_color":"%230f172a","icons":[{"src":"https://viajesperdomos.onrender.com/favicon.ico","sizes":"64x64","type":"image/x-icon"}]}'>
-    
+
+    <!-- ✅ NUEVO: Manifest real (antes era data URI) -->
+    <link rel="manifest" href="/manifest.webmanifest">
+
+    <!-- ✅ NUEVO: Apple touch icon (iOS no lee el manifest para el icono) -->
+    <link rel="apple-touch-icon" href="/icon-192.png">
+    <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png">
+    <link rel="apple-touch-icon" sizes="512x512" href="/icon-512.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Viajes Perdomo">
+
     <style>
         * {
             margin: 0;
@@ -40,7 +49,7 @@
         .bg-gradient {
             position: fixed;
             inset: 0;
-            background: 
+            background:
                 radial-gradient(circle at 20% 20%, rgba(16, 185, 129, 0.25) 0%, transparent 50%),
                 radial-gradient(circle at 80% 80%, rgba(245, 158, 11, 0.18) 0%, transparent 50%),
                 radial-gradient(circle at 50% 50%, rgba(59, 130, 246, 0.12) 0%, transparent 70%);
@@ -766,7 +775,7 @@
 </head>
 <body>
     <div class="bg-gradient"></div>
-    
+
     <div class="container">
         <header>
             <div class="logo">🚌</div>
@@ -803,11 +812,11 @@
             <div class="carousel-wrapper">
                 <button class="carousel-nav prev" id="carouselPrev" aria-label="Anterior">‹</button>
                 <button class="carousel-nav next" id="carouselNext" aria-label="Siguiente">›</button>
-                
+
                 <div class="carousel" id="carousel">
                     <div class="screenshot" data-index="0">
-                        <img src="https://viajesperdomos.onrender.com/screenshots/1.jpg" 
-                             alt="Pantalla de inicio" 
+                        <img src="/screenshots/1.jpg"
+                             alt="Pantalla de inicio"
                              onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                         <div class="placeholder" style="display:none;">
                             <div class="ph-icon">🏠</div>
@@ -815,7 +824,7 @@
                         </div>
                     </div>
                     <div class="screenshot" data-index="1">
-                        <img src="https://viajesperdomos.onrender.com/screenshots/2.jpg" 
+                        <img src="/screenshots/2.jpg"
                              alt="Búsqueda de rutas"
                              onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                         <div class="placeholder" style="display:none;">
@@ -824,7 +833,7 @@
                         </div>
                     </div>
                     <div class="screenshot" data-index="2">
-                        <img src="https://viajesperdomos.onrender.com/screenshots/3.jpg" 
+                        <img src="/screenshots/3.jpg"
                              alt="Selección de asientos"
                              onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                         <div class="placeholder" style="display:none;">
@@ -833,7 +842,7 @@
                         </div>
                     </div>
                     <div class="screenshot" data-index="3">
-                        <img src="https://viajesperdomos.onrender.com/screenshots/4.jpg" 
+                        <img src="/screenshots/4.jpg"
                              alt="Confirmación de reserva"
                              onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                         <div class="placeholder" style="display:none;">
@@ -842,7 +851,7 @@
                         </div>
                     </div>
                     <div class="screenshot" data-index="4">
-                        <img src="https://viajesperdomos.onrender.com/screenshots/5.jpg" 
+                        <img src="/screenshots/5.jpg"
                              alt="Mi pasaje digital"
                              onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                         <div class="placeholder" style="display:none;">
@@ -871,11 +880,11 @@
         </div>
 
         <div class="actions">
-            <a href="https://viajesperdomos.onrender.com/cliente.html" class="btn btn-primary" id="openBtn">
+            <a href="./cliente.html" class="btn btn-primary" id="openBtn">
                 <span class="btn-icon">🌐</span>
                 Abrir desde el navegador
             </a>
-            <a href="/descargar-apk" class="btn btn-secondary" id="downloadApk">
+            <a href="/descargar-apk" class="btn btn-secondary" id="downloadApk" rel="noopener">
                 <span class="btn-icon">⬇️</span>
                 Descargar APK
             </a>
@@ -993,7 +1002,8 @@
     </div>
 
     <script>
-        const PWA_URL = 'https://viajesperdomos.onrender.com/cliente.html';
+        // ✅ NUEVO: URL relativa en vez de hardcodeada al dominio
+        const PWA_URL = './cliente.html';
 
         document.getElementById('openBtn').href = PWA_URL;
 
@@ -1020,6 +1030,7 @@
             installBanner.classList.remove('show');
         });
 
+        // Si ya está en standalone, cambiar el texto del botón
         if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone) {
             document.getElementById('openBtn').innerHTML = '<span class="btn-icon">🚀</span> Abrir la app';
         }
