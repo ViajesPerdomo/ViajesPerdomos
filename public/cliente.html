@@ -67,7 +67,7 @@
     /* --- HOME & BUSCADOR --- */
     .hero { background: var(--primary-dark); color: white; padding: 2rem 1rem 3.5rem; text-align: center; border-radius: var(--radius); margin-bottom: 2rem; position: relative; }
     .hero h1 { font-size: 1.8rem; margin-bottom: 0.5rem; }
-
+    
     .btn-refresh-icon { position: absolute; top: 1rem; right: 1rem; background: rgba(255,255,255,0.2); border: none; color: white; border-radius: 50%; width: 36px; height: 36px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; transition: transform 0.3s; }
     .btn-refresh-icon:hover { transform: rotate(180deg); background: rgba(255,255,255,0.3); }
 
@@ -110,6 +110,7 @@
     .status-confirmada { background: var(--success); }
     .status-completada { background: #3b82f6; }
     .status-cancelada_admin { background: #fca5a5; color: #7f1d1d; }
+    .status-rechazada { background: #f97316; }
     .reserva-body p { font-size: 0.9rem; color: var(--muted); margin-bottom: 0.3rem; }
     .btn-cancelar { background: transparent; color: var(--danger); border: 1px solid var(--danger); padding: 0.4rem 0.8rem; border-radius: 6px; cursor: pointer; margin-top: 0.5rem; font-size: 0.8rem; }
 
@@ -126,39 +127,11 @@
     .modal-header button { background: none; border: none; color: white; cursor: pointer; font-size: 1rem; }
     .modal-body { padding: 1rem; display: flex; flex-direction: column; gap: 1rem; }
     .btn-confirm { background: var(--success); color: white; border: none; padding: 1rem; border-radius: 8px; font-weight: bold; cursor: pointer; }
-    .toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%) translateY(100px); background: var(--success); color: white; padding: 0.8rem 1.5rem; border-radius: 8px; font-weight: 700; opacity: 0; transition: 0.3s; z-index: 10000; max-width: 90vw; text-align: center; }
+    .toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%) translateY(100px); background: var(--success); color: white; padding: 0.8rem 1.5rem; border-radius: 8px; font-weight: 700; opacity: 0; transition: 0.3s; z-index: 10000; }
     .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
     .qr-modal-img { display: block; margin: 0 auto; width: 250px; height: 250px; }
 
     .empty-msg { grid-column: 1/-1; text-align: center; padding: 2rem; color: var(--muted); }
-
-    /* ✅ NUEVO: Banner de notificaciones push */
-    .push-banner {
-      background: linear-gradient(135deg, rgba(15,118,110,0.08), rgba(245,158,11,0.08));
-      border: 1px solid rgba(15,118,110,0.25);
-      border-radius: var(--radius);
-      padding: 0.9rem 1rem;
-      margin-bottom: 1rem;
-      display: none;
-      align-items: center;
-      gap: 0.8rem;
-    }
-    .push-banner.show { display: flex; }
-    .push-banner .push-icon { font-size: 1.6rem; flex-shrink: 0; }
-    .push-banner .push-text { flex: 1; font-size: 0.85rem; color: var(--text); }
-    .push-banner .push-text strong { display: block; color: var(--primary); font-size: 0.9rem; margin-bottom: 0.15rem; }
-    .push-banner .push-actions { display: flex; flex-direction: column; gap: 0.3rem; }
-    .push-banner button {
-      border: none; border-radius: 8px; padding: 0.4rem 0.8rem;
-      font-weight: 700; font-size: 0.8rem; cursor: pointer; white-space: nowrap;
-    }
-    .push-banner .btn-push-activar { background: var(--primary); color: white; }
-    .push-banner .btn-push-cerrar { background: transparent; color: var(--muted); font-size: 0.75rem; text-decoration: underline; }
-
-    .push-estado { font-size: 0.8rem; margin-top: 0.5rem; padding: 0.5rem; border-radius: 6px; }
-    .push-estado.activo { background: #dcfce7; color: #166534; }
-    .push-estado.inactivo { background: #fef3c7; color: #92400e; }
-    .push-estado.error { background: #fee2e2; color: #991b1b; }
 
     @media (min-width: 768px) {
       #sidebar { transform: translateX(0); }
@@ -238,19 +211,6 @@
       </header>
 
       <section id="view-home" class="view active">
-        <!-- ✅ NUEVO: Banner para invitar a activar notificaciones (no pide permiso solo) -->
-        <div class="push-banner" id="pushBannerHome">
-          <div class="push-icon">🔔</div>
-          <div class="push-text">
-            <strong>Activa las notificaciones</strong>
-            Entérate al instante cuando confirmen o cancelen tu reserva.
-          </div>
-          <div class="push-actions">
-            <button class="btn-push-activar" id="btnPushActivarHome">Activar</button>
-            <button class="btn-push-cerrar" id="btnPushCerrarHome">Ahora no</button>
-          </div>
-        </div>
-
         <div class="hero">
           <button onclick="refrescarDatos()" class="btn-refresh-icon" title="Actualizar viajes">
             🔄
@@ -320,16 +280,6 @@
             <input type="password" id="perfil-password" />
           </div>
           <button class="btn-main" id="btn-guardar-perfil">Guardar Cambios</button>
-        </div>
-
-        <!-- ✅ NUEVO: Sección de notificaciones en el perfil -->
-        <div class="card">
-          <h2 style="color: var(--primary); margin-bottom: 1rem;">🔔 Notificaciones</h2>
-          <p style="color: var(--muted); font-size: 0.9rem; margin-bottom: 1rem;">
-            Activa las notificaciones push para recibir avisos de tus reservas aunque tengas la app cerrada.
-          </p>
-          <button class="btn-main" id="btn-activar-push">🔔 Activar notificaciones</button>
-          <div class="push-estado" id="pushEstado"></div>
         </div>
       </section>
 
@@ -415,16 +365,10 @@
 
   <script>
     // ==========================================
-    // ✅ NUEVO: CONFIGURACIÓN VAPID
-    // Reemplaza con tu clave PÚBLICA VAPID (la misma del servidor)
-    // ==========================================
-    const VAPID_PUBLIC_KEY = 'oMIjElOU2CW9OiToHg4ve3hxBD1TzUrV4Uxzy-Xk-Tk';
-
-    // ==========================================
     // ESTADO GLOBAL
     // ==========================================
-    let GUAGUAS_AGRUPADAS = [];
-    let GUAGUAS_PLANAS = [];
+    let GUAGUAS_AGRUPADAS = [];   
+    let GUAGUAS_PLANAS = [];      
     let USER = null;
     let isRegisterMode = false;
     let viajeSeleccionado = null;
@@ -432,6 +376,61 @@
     let searchMode = 'especifica';
 
     const $ = (s) => document.querySelector(s);
+
+    // ==========================================
+    // TOKEN / SESIÓN
+    // ==========================================
+    const TOKEN_KEY = 'vp_token';
+    const USER_KEY  = 'vp_user';
+
+    function getToken() { return localStorage.getItem(TOKEN_KEY); }
+
+    function setSesion(token, usuario) {
+      localStorage.setItem(TOKEN_KEY, token);
+      localStorage.setItem(USER_KEY, JSON.stringify(usuario));
+      USER = usuario;
+    }
+
+    function limpiarSesion() {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+      // No borramos el caché de guaguas para permitir modo offline
+      USER = null;
+    }
+
+    function mostrarLogin() {
+      const login = $('#login-screen');
+      const main = $('#main-app');
+      if (login) login.classList.add('active');
+      if (main) main.classList.remove('active');
+    }
+
+    function mostrarApp() {
+      const login = $('#login-screen');
+      const main = $('#main-app');
+      if (login) login.classList.remove('active');
+      if (main) main.classList.add('active');
+    }
+
+    /**
+     * fetch autenticado. Añade Bearer token y Content-Type si hay body.
+     * Si 401 → limpia sesión y vuelve al login.
+     */
+    async function apiFetch(url, opts = {}) {
+      const token = getToken();
+      const headers = {
+        ...(opts.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(opts.headers || {})
+      };
+      const res = await fetch(url, { ...opts, headers });
+      if (res.status === 401) {
+        limpiarSesion();
+        mostrarLogin();
+        throw new Error('Sesión expirada');
+      }
+      return res;
+    }
 
     // ==========================================
     // UTILIDADES
@@ -471,164 +470,13 @@
     }
 
     // ==========================================
-    // ✅ NUEVO: HELPERS WEB PUSH
-    // ==========================================
-    function urlBase64ToUint8Array(base64String) {
-      const padding = '='.repeat((4 - base64String.length % 4) % 4);
-      const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-      const rawData = window.atob(base64);
-      const outputArray = new Uint8Array(rawData.length);
-      for (let i = 0; i < rawData.length; ++i) {
-        outputArray[i] = rawData.charCodeAt(i);
-      }
-      return outputArray;
-    }
-
-    function soportaWebPush() {
-      return ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
-    }
-
-    function esIOS() {
-      return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-             (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    }
-
-    function estaEnStandalone() {
-      return window.matchMedia('(display-mode: standalone)').matches ||
-             window.navigator.standalone === true;
-    }
-
-    async function actualizarEstadoPushUI() {
-      const estadoDiv = $('#pushEstado');
-      if (!estadoDiv) return;
-
-      if (!soportaWebPush()) {
-        estadoDiv.className = 'push-estado error';
-        estadoDiv.textContent = '❌ Tu navegador no soporta notificaciones push.';
-        return;
-      }
-
-      if (esIOS() && !estaEnStandalone()) {
-        estadoDiv.className = 'push-estado inactivo';
-        estadoDiv.innerHTML = '⚠️ En iPhone/iPad debes <strong>instalar la app en la pantalla de inicio</strong> (menú Compartir → Añadir a inicio) y abrirla desde ahí para activar las notificaciones.';
-        return;
-      }
-
-      if (Notification.permission === 'denied') {
-        estadoDiv.className = 'push-estado error';
-        estadoDiv.textContent = '❌ Has bloqueado las notificaciones. Actívalas desde los ajustes del navegador.';
-        return;
-      }
-
-      const registration = await navigator.serviceWorker.ready;
-      const sub = await registration.pushManager.getSubscription();
-
-      if (sub) {
-        estadoDiv.className = 'push-estado activo';
-        estadoDiv.textContent = '✅ Notificaciones activadas. Recibirás avisos de tus reservas.';
-      } else {
-        estadoDiv.className = 'push-estado inactivo';
-        estadoDiv.textContent = '🔔 Notificaciones desactivadas. Pulsa el botón para activarlas.';
-      }
-    }
-
-    async function suscribirAWebPush() {
-      if (!soportaWebPush()) {
-        mostrarToast('Tu navegador no soporta notificaciones push', 'error');
-        return false;
-      }
-
-      if (esIOS() && !estaEnStandalone()) {
-        mostrarToast('En iPhone debes instalar la app en pantalla de inicio primero', 'error');
-        return false;
-      }
-
-      if (!VAPID_PUBLIC_KEY || VAPID_PUBLIC_KEY === 'TU_CLAVE_PUBLICA_VAPID_AQUI') {
-        mostrarToast('Falta configurar la clave VAPID pública en el código', 'error');
-        return false;
-      }
-
-      try {
-        const permiso = await Notification.requestPermission();
-        if (permiso !== 'granted') {
-          mostrarToast('Permiso de notificaciones denegado', 'error');
-          await actualizarEstadoPushUI();
-          return false;
-        }
-
-        const registration = await navigator.serviceWorker.ready;
-        let sub = await registration.pushManager.getSubscription();
-
-        if (!sub) {
-          sub = await registration.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
-          });
-        }
-
-        const res = await fetch('/api/push/suscribir', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: USER.email, suscripcion: sub })
-        });
-
-        if (!res.ok) throw new Error('Error del servidor');
-
-        mostrarToast('¡Notificaciones activadas!');
-        await actualizarEstadoPushUI();
-        ocultarBannerPush();
-        return true;
-      } catch (error) {
-        console.error('Error al suscribir push:', error);
-        mostrarToast('No se pudieron activar las notificaciones', 'error');
-        return false;
-      }
-    }
-
-    async function sincronizarSuscripcionAlLogin() {
-      // Si el usuario ya tenía una suscripción push activa, la reenviamos al backend
-      // (por si cambió de dispositivo, se borró la BD, etc.)
-      if (!soportaWebPush() || !USER) return;
-      try {
-        const registration = await navigator.serviceWorker.ready;
-        const sub = await registration.pushManager.getSubscription();
-        if (sub) {
-          await fetch('/api/push/suscribir', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: USER.email, suscripcion: sub })
-          });
-        }
-      } catch (e) {
-        console.warn('No se pudo sincronizar suscripción:', e);
-      }
-    }
-
-    function mostrarBannerPush() {
-      // Mostrar banner solo si no está suscrito, no ha cerrado antes, y no está bloqueado
-      if (!soportaWebPush() || !USER) return;
-      if (Notification.permission === 'denied') return;
-      if (esIOS() && !estaEnStandalone()) return;
-
-      const cerrado = localStorage.getItem('vp_push_banner_cerrado');
-      if (cerrado === 'true') return;
-
-      const banner = $('#pushBannerHome');
-      if (banner) banner.classList.add('show');
-    }
-
-    function ocultarBannerPush() {
-      const banner = $('#pushBannerHome');
-      if (banner) banner.classList.remove('show');
-    }
-
-    // ==========================================
-    // FUNCIÓN REFRESCAR
+    // REFRESCAR
     // ==========================================
     async function refrescarDatos() {
       mostrarToast('Actualizando viajes...', 'success');
       await cargarGuaguas();
     }
+    window.refrescarDatos = refrescarDatos;
 
     // ==========================================
     // APLANAR GUAGUAS
@@ -728,15 +576,16 @@
           setTimeout(() => splash.style.display = 'none', 500);
         }
         try {
-          const savedUser = localStorage.getItem('vp_user');
-          if (savedUser) {
+          const token = getToken();
+          const savedUser = localStorage.getItem(USER_KEY);
+          if (token && savedUser) {
             USER = JSON.parse(savedUser);
             if (USER && USER.email) iniciarApp();
-            else { localStorage.removeItem('vp_user'); $('#login-screen').classList.add('active'); }
+            else { limpiarSesion(); mostrarLogin(); }
           } else {
-            $('#login-screen').classList.add('active');
+            mostrarLogin();
           }
-        } catch { $('#login-screen').classList.add('active'); }
+        } catch { limpiarSesion(); mostrarLogin(); }
       }, 1500);
     });
 
@@ -778,18 +627,23 @@
       const payload = isRegisterMode ? { nombre, email, password, gestorCodigo } : { email, password };
 
       try {
-        const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Error');
 
-        USER = {
+        // El server devuelve token + usuario
+        const usuario = {
           id: data.usuario.id,
           nombre: data.usuario.nombre,
           email: data.usuario.email,
           gestorCodigo: data.usuario.gestorCodigo
         };
-        localStorage.setItem('vp_user', JSON.stringify(USER));
-        mostrarToast(`Bienvenido, ${USER.nombre}`);
+        setSesion(data.token, usuario);
+        mostrarToast(`Bienvenido, ${usuario.nombre}`);
         iniciarApp();
       } catch (error) {
         mostrarToast(error.message, 'error');
@@ -798,14 +652,12 @@
       }
     });
 
-    $('#btn-logout-sidebar').addEventListener('click', () => {
-      localStorage.removeItem('vp_user');
-      USER = null;
-      $('#main-app').classList.remove('active');
-      $('#login-screen').classList.add('active');
+    $('#btn-logout-sidebar').addEventListener('click', async () => {
+      try { await apiFetch('/api/auth/logout', { method: 'POST' }); } catch { /* ignorar */ }
+      limpiarSesion();
+      mostrarLogin();
       $('#sidebar').classList.remove('open');
       $('#sidebar-overlay').classList.remove('active');
-      ocultarBannerPush();
       mostrarToast('Sesión cerrada');
     });
 
@@ -837,8 +689,6 @@
         if (targetId === 'view-perfil') {
           $('#perfil-nombre').value = USER.nombre;
           $('#perfil-email').value = USER.email;
-          // ✅ NUEVO: actualizar estado push al entrar al perfil
-          actualizarEstadoPushUI();
         }
       });
     });
@@ -847,21 +697,15 @@
     // INICIO APP
     // ==========================================
     async function iniciarApp() {
-      $('#login-screen').classList.remove('active');
-      $('#main-app').classList.add('active');
+      mostrarApp();
       $('#user-display').textContent = `Hola, ${USER.nombre}`;
       await cargarConfiguracionPWA();
       await cargarGuaguas();
-
-      // ✅ NUEVO: sincronizar suscripción existente y mostrar banner
-      await sincronizarSuscripcionAlLogin();
-      await actualizarEstadoPushUI();
-      mostrarBannerPush();
     }
 
     async function cargarGuaguas() {
       try {
-        const res = await fetch('/api/guaguas');
+        const res = await fetch('/api/guaguas'); // público
         if (!res.ok) throw new Error('Error del servidor');
         const data = await res.json();
         GUAGUAS_AGRUPADAS = Array.isArray(data) ? data : [];
@@ -1015,8 +859,8 @@
       if (chipActivo === 'manana') lista = lista.filter(v => v.fecha === manana);
       if (chipActivo === 'semana') lista = lista.filter(v => v.fecha >= hoy && v.fecha <= enUnaSemana);
 
-      const isFiltrandoFechas = (searchMode === 'rango') ||
-                                (searchMode === 'especifica' && fechaUnica) ||
+      const isFiltrandoFechas = (searchMode === 'rango') || 
+                                (searchMode === 'especifica' && fechaUnica) || 
                                 (chipActivo !== 'all');
 
       if (!isFiltrandoFechas) {
@@ -1138,20 +982,18 @@
 
       const btn = $('#btn-confirmar');
       btn.disabled = true;
-      const emailLimpio = USER.email.toLowerCase().trim();
 
       try {
-        const res = await fetch('/api/reservas', {
+        // El server toma nombre, email y gestorCodigo del token.
+        // Solo enviamos datos del viaje y datos personales del pasajero.
+        const res = await apiFetch('/api/reservas', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            nombre: USER.nombre,
-            email: emailLimpio,
-            gestorCodigo: USER.gestorCodigo,
-            ci, telefono,
             guaguaId: viajeSeleccionado.placa,
             fechaViaje: viajeSeleccionado.fecha,
-            cantidad
+            cantidad,
+            ci,
+            telefono
           })
         });
         const data = await res.json();
@@ -1161,7 +1003,7 @@
         cerrarModal();
         await cargarGuaguas();
       } catch (error) {
-        mostrarToast(error.message, 'error');
+        if (error.message !== 'Sesión expirada') mostrarToast(error.message, 'error');
       } finally {
         btn.disabled = false;
       }
@@ -1177,11 +1019,10 @@
       if (mostrarAviso) mostrarToast('Actualizando reservas...', 'success');
 
       try {
-        const res = await fetch('/api/reservas');
+        // Solo las reservas del usuario autenticado
+        const res = await apiFetch('/api/mis-reservas');
         if (!res.ok) throw new Error();
-        const todas = await res.json();
-
-        const misReservas = todas.filter(r => r.email.toLowerCase().trim() === USER.email.toLowerCase().trim());
+        const misReservas = await res.json();
 
         if (misReservas.length === 0) {
           contenedor.innerHTML = '<div class="card"><p>No tienes reservas realizadas aún.</p></div>';
@@ -1198,7 +1039,12 @@
           const placaTexto = r.guaguaId || '?';
 
           const activa = ['pendiente','confirmada'].includes(r.estado);
-          const puedeMostrarQR = !['cancelada','cancelada_admin'].includes(r.estado);
+          const puedeMostrarQR = !['cancelada','cancelada_admin','rechazada'].includes(r.estado);
+
+          let motivoHtml = '';
+          if (r.motivoCancelacion) {
+            motivoHtml = `<p style="font-size:0.85rem; color:var(--danger); margin-top:0.5rem; background:#fef2f2; padding:0.4rem; border-radius:4px;"><strong>Motivo:</strong> ${escapeHtml(r.motivoCancelacion)}</p>`;
+          }
 
           return `
           <div class="reserva-card">
@@ -1212,6 +1058,7 @@
               <p><strong>Fecha de viaje:</strong> ${formatFecha(r.fechaViaje)}</p>
               <p><strong>Pasajeros:</strong> ${r.cantidad}</p>
               <p><strong>Total:</strong> ${escapeHtml(r.total)} ${escapeHtml(r.moneda)}</p>
+              ${motivoHtml}
               <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem;">
                 ${activa ? `<button class="btn-cancelar" data-cancelar="${escapeHtml(r.id)}" style="flex:1;">Cancelar</button>` : ''}
                 ${puedeMostrarQR ? `<button class="btn-main" style="flex:1; margin-top:0; padding:0.4rem; font-size:0.8rem;" data-qr="${escapeHtml(r.codigo)}">📱 Mostrar QR</button>` : ''}
@@ -1230,10 +1077,13 @@
         if (mostrarAviso) mostrarToast('Reservas actualizadas');
 
       } catch (error) {
-        contenedor.innerHTML = '<p>Error al cargar las reservas.</p>';
-        if (mostrarAviso) mostrarToast('Error al actualizar', 'error');
+        if (error.message !== 'Sesión expirada') {
+          contenedor.innerHTML = '<p>Error al cargar las reservas.</p>';
+          if (mostrarAviso) mostrarToast('Error al actualizar', 'error');
+        }
       }
     }
+    window.cargarMisReservas = cargarMisReservas;
 
     function mostrarQR(codigo) {
       const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(codigo)}`;
@@ -1247,16 +1097,17 @@
     async function cancelarReserva(id) {
       if (!confirm('¿Estás seguro de que deseas cancelar esta reserva?')) return;
       try {
-        const res = await fetch(`/api/reservas/${id}`, {
+        const res = await apiFetch(`/api/reservas/${id}`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ estado: 'cancelada' })
         });
         if (!res.ok) throw new Error();
         mostrarToast('Reserva cancelada');
         cargarMisReservas();
         cargarGuaguas();
-      } catch { mostrarToast('No se pudo cancelar', 'error'); }
+      } catch (e) {
+        if (e.message !== 'Sesión expirada') mostrarToast('No se pudo cancelar', 'error');
+      }
     }
 
     // ==========================================
@@ -1272,9 +1123,8 @@
       if (nuevaPass) datos.password = nuevaPass;
 
       try {
-        const res = await fetch(`/api/usuarios/${USER.id}`, {
+        const res = await apiFetch(`/api/usuarios/${USER.id}`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(datos)
         });
         if (!res.ok) throw new Error('Error al guardar');
@@ -1286,12 +1136,12 @@
           email: data.email,
           gestorCodigo: data.gestorCodigo
         };
-        localStorage.setItem('vp_user', JSON.stringify(USER));
+        localStorage.setItem(USER_KEY, JSON.stringify(USER));
         $('#user-display').textContent = `Hola, ${USER.nombre}`;
         $('#perfil-password').value = '';
         mostrarToast('Perfil actualizado correctamente');
-      } catch {
-        mostrarToast('No se pudo guardar el perfil', 'error');
+      } catch (e) {
+        if (e.message !== 'Sesión expirada') mostrarToast('No se pudo guardar el perfil', 'error');
       }
     });
 
@@ -1305,12 +1155,9 @@
       if (!comentario) return mostrarToast('Por favor, escribe un comentario', 'error');
 
       try {
-        const res = await fetch('/api/valoraciones', {
+        const res = await apiFetch('/api/valoraciones', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            nombreCliente: USER.nombre,
-            email: USER.email,
             calificacion: parseInt(calificacion),
             comentario
           })
@@ -1318,25 +1165,13 @@
         if (!res.ok) throw new Error();
         mostrarToast('¡Gracias por tu valoración!');
         $('#val-comentario').value = '';
-      } catch {
-        mostrarToast('No se pudo enviar la valoración', 'error');
+      } catch (e) {
+        if (e.message !== 'Sesión expirada') mostrarToast('No se pudo enviar la valoración', 'error');
       }
     });
 
     // ==========================================
-    // ✅ NUEVO: LISTENERS DE NOTIFICACIONES PUSH
-    // ==========================================
-    $('#btn-activar-push').addEventListener('click', suscribirAWebPush);
-
-    $('#btnPushActivarHome').addEventListener('click', suscribirAWebPush);
-
-    $('#btnPushCerrarHome').addEventListener('click', () => {
-      localStorage.setItem('vp_push_banner_cerrado', 'true');
-      ocultarBannerPush();
-    });
-
-    // ==========================================
-    // SERVICE WORKER (Actualización automática)
+    // SERVICE WORKER
     // ==========================================
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
