@@ -138,7 +138,7 @@
     "codigoReserva": "VP-Q2C2S2",
     "id": "1796335286609",
     "fecha": "2026-12-03T22:01:26.609Z",
-    "leida": false,
+    "leida": true,
     "informada": false,
     "gestorId": null
   }
