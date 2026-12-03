@@ -3,7 +3,7 @@ import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
