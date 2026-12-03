@@ -129,5 +129,17 @@
     "leida": true,
     "informada": false,
     "gestorId": "1796225021568"
+  },
+  {
+    "tipo": "reserva_afectada",
+    "mensaje": "Reserva VP-Q2C2S2 cancelada por el administrador. Motivo: Se canceló",
+    "cliente": "Gricel",
+    "email": "dgrisel940@gmail.com",
+    "codigoReserva": "VP-Q2C2S2",
+    "id": "1796335286609",
+    "fecha": "2026-12-03T22:01:26.609Z",
+    "leida": false,
+    "informada": false,
+    "gestorId": null
   }
 ]
