@@ -42,21 +42,21 @@
   ],
   "screenshots": [
     {
-      "src": "/screenshots/1.jpg",
+      "src": "/1.jpg",
       "sizes": "1080x1920",
       "type": "image/jpeg",
       "form_factor": "narrow",
       "label": "Pantalla de inicio"
     },
     {
-      "src": "/screenshots/2.jpg",
+      "src": "/2.jpg",
       "sizes": "1080x1920",
       "type": "image/jpeg",
       "form_factor": "narrow",
       "label": "Búsqueda de rutas"
     },
     {
-      "src": "/screenshots/3.jpg",
+      "src": "/3.jpg",
       "sizes": "1080x1920",
       "type": "image/jpeg",
       "form_factor": "narrow",
