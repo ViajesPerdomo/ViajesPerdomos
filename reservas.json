@@ -12,7 +12,8 @@
     "codigo": "VP-Q2C2S2",
     "total": 20000,
     "moneda": "CUP",
-    "estado": "confirmada",
-    "createdAt": "2026-12-02T17:14:47.465Z"
+    "estado": "cancelada_admin",
+    "createdAt": "2026-12-02T17:14:47.465Z",
+    "motivoCancelacion": "Se canceló"
   }
 ]
