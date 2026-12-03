@@ -5,164 +5,35 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0f766e" />
   <title>Panel — Viajes Perdomo</title>
-
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    :root {
-      --primary: #0f766e; --primary-dark: #115e59; --accent: #f59e0b;
-      --bg: #f1f5f9; --card: #ffffff; --text: #0f172a; --muted: #64748b;
-      --border: #e2e8f0; --success: #16a34a; --danger: #dc2626; --warning: #d97706;
-      --radius: 12px;
-    }
-    body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
-
-    /* LOGIN */
-    #login-screen { position: fixed; inset: 0; background: var(--primary-dark); display: flex; align-items: center; justify-content: center; padding: 1.5rem; z-index: 9000; }
-    #login-screen.hidden { display: none; }
-    .login-card { background: white; border-radius: var(--radius); padding: 2rem; width: 100%; max-width: 380px; box-shadow: 0 20px 50px rgba(0,0,0,0.3); }
-    .login-card h1 { color: var(--primary); text-align: center; margin-bottom: 0.25rem; font-size: 1.6rem; }
-    .login-card p.sub { text-align: center; color: var(--muted); margin-bottom: 1.5rem; font-size: 0.9rem; }
-    .input-group { margin-bottom: 1rem; }
-    .input-group label { display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 0.3rem; color: var(--muted); }
-    .input-group input, .input-group select, .input-group textarea { width: 100%; padding: 0.75rem; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem; font-family: inherit; }
-    .btn-primary { background: var(--primary); color: white; border: none; padding: 0.8rem 1.2rem; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 1rem; transition: background 0.2s; }
-    .btn-primary:hover { background: var(--primary-dark); }
-    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-    #btn-login { width: 100%; }
-
-    /* APP */
-    #app { display: none; min-height: 100vh; }
-    #app.visible { display: flex; }
-
-    #sidebar { position: fixed; top: 0; left: 0; bottom: 0; width: 250px; background: var(--primary-dark); color: white; z-index: 5000; display: flex; flex-direction: column; transform: translateX(-100%); transition: transform 0.3s ease; }
-    #sidebar.open { transform: translateX(0); }
-    .sidebar-header { padding: 1.2rem 1rem; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: space-between; }
-    .sidebar-header h2 { font-size: 1.1rem; }
-    #btn-close-sidebar { background: none; border: none; color: white; font-size: 1.3rem; cursor: pointer; }
-    .nav-list { list-style: none; padding: 0.5rem 0; flex: 1; overflow-y: auto; }
-    .nav-item { padding: 0.85rem 1.2rem; cursor: pointer; display: flex; align-items: center; gap: 0.7rem; font-weight: 500; transition: background 0.2s; border-left: 4px solid transparent; }
-    .nav-item:hover { background: rgba(255,255,255,0.08); }
-    .nav-item.active { background: rgba(255,255,255,0.15); border-left-color: var(--accent); }
-    .sidebar-footer { padding: 1rem; border-top: 1px solid rgba(255,255,255,0.1); }
-    #btn-logout { width: 100%; background: rgba(220,38,38,0.2); color: #fca5a5; border: 1px solid rgba(220,38,38,0.4); padding: 0.6rem; border-radius: 8px; cursor: pointer; font-weight: 700; }
-    #btn-logout:hover { background: rgba(220,38,38,0.35); }
-    #sidebar-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 4000; display: none; }
-    #sidebar-overlay.open { display: block; }
-
-    #main-content { flex: 1; display: flex; flex-direction: column; width: 100%; }
-    .topbar { background: var(--primary); color: white; padding: 0.85rem 1rem; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 500; }
-    .topbar-left { display: flex; align-items: center; gap: 1rem; }
-    .topbar > div:last-child { display: flex; align-items: center; gap: 0.5rem; }
-    #btn-menu { background: none; border: none; color: white; font-size: 1.4rem; cursor: pointer; }
-    #topbar-title { font-weight: 800; font-size: 1.1rem; }
-    #notif-badge { display: none; background: var(--danger); color: white; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; }
-    #toast-banner { display: none; background: var(--warning); color: white; padding: 0.5rem 1rem; text-align: center; font-size: 0.9rem; cursor: pointer; font-weight: 600; }
-
-    .view { display: none; padding: 1rem; max-width: 1200px; margin: 0 auto; width: 100%; }
-    .view.active { display: block; animation: fadeIn 0.25s; }
-    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-
-    .card { background: var(--card); border-radius: var(--radius); padding: 1.2rem; box-shadow: 0 2px 8px rgba(0,0,0,0.05); margin-bottom: 1rem; }
-    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
-    .stat-card { background: white; padding: 1.2rem; border-radius: var(--radius); text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
-    .stat-card .num { font-size: 2rem; font-weight: 800; color: var(--primary); }
-    .stat-card .lbl { font-size: 0.85rem; color: var(--muted); }
-    #aviso-gestor { display: none; background: #ecfeff; border: 1px solid #a5f3fc; color: #155e75; padding: 0.7rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.9rem; }
-
-    .item-card { background: white; border-radius: var(--radius); padding: 1rem; margin-bottom: 0.8rem; box-shadow: 0 2px 6px rgba(0,0,0,0.05); }
-    .item-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
-    .item-title { font-weight: 800; font-size: 1rem; }
-    .item-price { font-weight: 800; color: var(--primary); }
-    .item-actions { display: flex; gap: 0.5rem; margin-top: 0.8rem; }
-    .btn-secondary { background: white; color: var(--primary); border: 1px solid var(--primary); padding: 0.5rem 0.8rem; border-radius: 8px; cursor: pointer; font-weight: 700; }
-    .btn-secondary:hover { background: #f0fdfa; }
-    .btn-danger { background: white; color: var(--danger); border: 1px solid var(--danger); padding: 0.5rem 0.8rem; border-radius: 8px; cursor: pointer; font-weight: 700; }
-    .btn-danger:hover { background: #fef2f2; }
-
-    .estado { padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; text-transform: capitalize; }
-    .estado.pendiente { background: #fef3c7; color: #92400e; }
-    .estado.confirmada { background: #dcfce7; color: #166534; }
-    .estado.cancelada { background: #fee2e2; color: #991b1b; }
-    .estado.cancelada_admin { background: #fecaca; color: #7f1d1d; }
-    .estado.rechazada { background: #fed7aa; color: #9a3412; }
-    .estado.completada { background: #dbeafe; color: #1e40af; }
-
-    .notif-card.no-leida { border-left: 4px solid var(--accent); }
-    .notif-card.critica { border-left: 4px solid var(--danger); background: #fef2f2; }
-    .notif-actions { display: flex; gap: 0.5rem; margin-top: 0.7rem; flex-wrap: wrap; }
-    .cliente-afectado { background: #f8fafc; padding: 0.5rem; border-radius: 6px; margin-top: 0.5rem; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; font-size: 0.85rem; }
-
-    .lista-fechas { margin-top: 0.5rem; padding-left: 1.2rem; font-size: 0.85rem; color: var(--muted); }
-    .lista-fechas li { margin-bottom: 0.2rem; }
-    .fecha-actual { font-size: 0.9rem; margin-top: 0.4rem; }
-    details summary { cursor: pointer; color: var(--primary); font-size: 0.85rem; font-weight: 600; margin-top: 0.4rem; }
-
-    .card-guagua-verde { border-left: 4px solid var(--success); }
-    .card-guagua-amarilla { border-left: 4px solid var(--warning); }
-    .card-guagua-roja { border-left: 4px solid var(--danger); }
-    .card-guagua-naranja { border-left: 4px solid var(--accent); }
-
-    .filters-row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
-    .filters-row > * { flex: 1; min-width: 140px; }
-    .filters-row label { font-size: 0.75rem; font-weight: 700; color: var(--muted); display: block; margin-bottom: 0.2rem; }
-    .filters-row input, .filters-row select { width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 8px; }
-
-    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 8000; padding: 1rem; }
-    .modal-overlay.open { display: flex; }
-    .modal { background: white; border-radius: var(--radius); width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto; display: flex; flex-direction: column; }
-    .modal-header { background: var(--primary); color: white; padding: 1rem; display: flex; justify-content: space-between; align-items: center; }
-    .modal-header h3 { font-size: 1.1rem; }
-    .modal-header button { background: none; border: none; color: white; font-size: 1.2rem; cursor: pointer; }
-    .modal-body { padding: 1rem; display: flex; flex-direction: column; gap: 0.8rem; }
-    .modal-footer { padding: 1rem; display: flex; gap: 0.5rem; justify-content: flex-end; border-top: 1px solid var(--border); }
-
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
-    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.6rem; }
-
-    /* TOAST (Arreglado) */
-    #toast {
-      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(100px);
-      background: var(--primary); color: white; padding: 12px 24px; border-radius: 8px;
-      font-weight: bold; box-shadow: 0 4px 12px rgba(0,0,0,0.15); opacity: 0;
-      transition: transform 0.3s ease, opacity 0.3s ease; z-index: 10000; pointer-events: none;
-    }
-    #toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
-    #toast.error { background: var(--danger); }
-
-    @media (min-width: 768px) {
-      #sidebar { transform: translateX(0); }
-      #main-content { margin-left: 250px; }
-      #btn-menu { display: none; }
-      #sidebar-overlay { display: none !important; }
-      .stat-grid { grid-template-columns: repeat(4, 1fr); }
-    }
-  </style>
+  <link rel="stylesheet" href="/admin.css" />
 </head>
 <body>
 
+  <!-- ============================= LOGIN ============================= -->
   <div id="login-screen">
     <div class="login-card">
       <h1>🚌 Viajes Perdomo</h1>
       <p class="sub">Panel de administración</p>
       <div class="input-group">
-        <label>Usuario</label>
+        <label for="login-user">Usuario</label>
         <input type="text" id="login-user" placeholder="Tu usuario" autocomplete="username" />
       </div>
       <div class="input-group">
-        <label>Contraseña</label>
+        <label for="login-pass">Contraseña</label>
         <input type="password" id="login-pass" placeholder="••••••••" autocomplete="current-password" />
       </div>
-      <button class="btn-primary" id="btn-login">Entrar</button>
+      <button type="button" class="btn-primary" id="btn-login">Entrar</button>
     </div>
   </div>
 
+  <!-- ============================= APP ============================= -->
   <div id="app">
     <div id="sidebar-overlay"></div>
 
     <aside id="sidebar">
       <div class="sidebar-header">
         <h2>🚌 Panel</h2>
-        <button id="btn-close-sidebar">✕</button>
+        <button type="button" id="btn-close-sidebar" aria-label="Cerrar menú">✕</button>
       </div>
       <ul class="nav-list">
         <li class="nav-item active" data-view="dashboard" id="nav-dashboard">📊 Dashboard</li>
@@ -178,14 +49,14 @@
         <li class="nav-item" data-view="diagnostico" id="nav-diagnostico">🩺 Diagnóstico</li>
       </ul>
       <div class="sidebar-footer">
-        <button id="btn-logout">🚪 Cerrar Sesión</button>
+        <button type="button" id="btn-logout">🚪 Cerrar Sesión</button>
       </div>
     </aside>
 
     <div id="main-content">
       <header class="topbar">
         <div class="topbar-left">
-          <button id="btn-menu">☰</button>
+          <button type="button" id="btn-menu" aria-label="Abrir menú">☰</button>
           <div id="topbar-title">Dashboard</div>
         </div>
         <div>
@@ -194,10 +65,7 @@
         </div>
       </header>
 
-      <div id="toast-banner">
-        🔔 Tienes <strong id="toast-count">0</strong> notificaciones nuevas. Haz clic aquí.
-      </div>
-
+      <!-- ============================= DASHBOARD ============================= -->
       <section id="view-dashboard" class="view active">
         <div id="aviso-gestor"></div>
         <div class="stat-grid">
@@ -219,33 +87,37 @@
         </div>
       </section>
 
+      <!-- ============================= RUTAS ============================= -->
       <section id="view-rutas" class="view">
         <div class="card">
           <h3 style="margin-bottom: 0.7rem; color: var(--primary);">Orígenes</h3>
           <div style="display: flex; gap: 0.5rem; margin-bottom: 0.8rem;">
-            <input type="text" id="nuevo-origen-input" placeholder="Nuevo origen" style="flex: 1; padding: 0.5rem; border: 1px solid var(--border); border-radius: 8px;" />
-            <button class="btn-primary" onclick="agregarOrigen()">Agregar</button>
+            <input type="text" id="nuevo-origen-input" placeholder="Nuevo origen"
+                   style="flex: 1; padding: 0.5rem; border: 1px solid var(--border); border-radius: 8px;" />
+            <button type="button" class="btn-primary" onclick="agregarOrigen()">Agregar</button>
           </div>
           <div id="lista-origenes"></div>
         </div>
         <div class="card">
           <h3 style="margin-bottom: 0.7rem; color: var(--primary);">Destinos</h3>
           <div style="display: flex; gap: 0.5rem; margin-bottom: 0.8rem;">
-            <input type="text" id="nuevo-destino-input" placeholder="Nuevo destino" style="flex: 1; padding: 0.5rem; border: 1px solid var(--border); border-radius: 8px;" />
-            <button class="btn-primary" onclick="agregarDestino()">Agregar</button>
+            <input type="text" id="nuevo-destino-input" placeholder="Nuevo destino"
+                   style="flex: 1; padding: 0.5rem; border: 1px solid var(--border); border-radius: 8px;" />
+            <button type="button" class="btn-primary" onclick="agregarDestino()">Agregar</button>
           </div>
           <div id="lista-destinos"></div>
         </div>
       </section>
 
+      <!-- ============================= GUAGUAS ============================= -->
       <section id="view-guaguas" class="view">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
-          <h2 style="color: var(--primary);">Guaguas</h2>
-          <button class="btn-primary" id="btn-nueva-guagua">➕ Nueva Guagua</button>
+        <div class="view-header">
+          <h2>Guaguas</h2>
+          <button type="button" class="btn-primary" id="btn-nueva-guagua">➕ Nueva Guagua</button>
         </div>
         <div class="filters-row">
           <div>
-            <label>Estado</label>
+            <label for="filtro-estado-guagua">Estado</label>
             <select id="filtro-estado-guagua">
               <option value="">Todos</option>
               <option value="funcionamiento">Funcionamiento</option>
@@ -253,14 +125,14 @@
             </select>
           </div>
           <div>
-            <label>Chofer</label>
+            <label for="filtro-chofer-guagua">Chofer</label>
             <select id="filtro-chofer-guagua">
               <option value="">Todos</option>
               <option value="sin_chofer">Sin chofer asignado</option>
             </select>
           </div>
           <div>
-            <label>Ruta</label>
+            <label for="filtro-ruta-guagua">Ruta</label>
             <select id="filtro-ruta-guagua">
               <option value="">Todas</option>
               <option value="completa">Completa</option>
@@ -270,66 +142,76 @@
             </select>
           </div>
           <div>
-            <label>Desde</label>
+            <label for="filtro-fecha-desde-guagua">Desde</label>
             <input type="date" id="filtro-fecha-desde-guagua" />
           </div>
           <div>
-            <label>Hasta</label>
+            <label for="filtro-fecha-hasta-guagua">Hasta</label>
             <input type="date" id="filtro-fecha-hasta-guagua" />
           </div>
           <div style="display: flex; align-items: flex-end;">
-            <button class="btn-secondary" onclick="limpiarFiltrosGuaguas()" style="width: 100%;">Limpiar</button>
+            <button type="button" class="btn-secondary" onclick="limpiarFiltrosGuaguas()" style="width: 100%;">Limpiar</button>
           </div>
         </div>
-        <div id="lista-guaguas"></div>
+        <div id="lista-guaguas" class="list"></div>
       </section>
 
+      <!-- ============================= CHOFERES ============================= -->
       <section id="view-choferes" class="view">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
-          <h2 style="color: var(--primary);">Choferes</h2>
-          <button class="btn-primary" id="btn-nuevo-chofer">➕ Nuevo Chofer</button>
+        <div class="view-header">
+          <h2>Choferes</h2>
+          <button type="button" class="btn-primary" id="btn-nuevo-chofer">➕ Nuevo Chofer</button>
         </div>
-        <div id="lista-choferes"></div>
+        <div id="lista-choferes" class="list"></div>
       </section>
 
+      <!-- ============================= RESERVAS ============================= -->
       <section id="view-reservas" class="view">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
-          <h2 style="color: var(--primary);">Reservas</h2>
+        <div class="view-header">
+          <h2>Reservas</h2>
           <div>
-            <label style="font-size: 0.75rem; color: var(--muted); font-weight: 700; display: block;">Filtrar por fecha de viaje</label>
-            <input type="date" id="filtro-fecha-reserva" style="padding: 0.5rem; border: 1px solid var(--border); border-radius: 8px;" />
+            <label for="filtro-fecha-reserva" style="font-size: 0.75rem; color: var(--muted); font-weight: 700; display: block;">
+              Filtrar por fecha de viaje
+            </label>
+            <input type="date" id="filtro-fecha-reserva"
+                   style="padding: 0.5rem; border: 1px solid var(--border); border-radius: 8px;" />
           </div>
         </div>
-        <div id="lista-reservas"></div>
+        <div id="lista-reservas" class="list"></div>
       </section>
 
+      <!-- ============================= CLIENTES ============================= -->
       <section id="view-clientes" class="view">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
-          <h2 style="color: var(--primary);">Clientes</h2>
-          <button class="btn-primary" id="btn-nuevo-cliente">➕ Nuevo Cliente</button>
+        <div class="view-header">
+          <h2>Clientes</h2>
+          <button type="button" class="btn-primary" id="btn-nuevo-cliente">➕ Nuevo Cliente</button>
         </div>
         <div style="margin-bottom: 1rem;">
-          <input type="text" id="busqueda-cliente" placeholder="🔍 Buscar por nombre o email..." style="width: 100%; padding: 0.6rem; border: 1px solid var(--border); border-radius: 8px;" />
+          <input type="text" id="busqueda-cliente" placeholder="🔍 Buscar por nombre o email..."
+                 style="width: 100%; padding: 0.6rem; border: 1px solid var(--border); border-radius: 8px;" />
         </div>
-        <div id="lista-clientes"></div>
+        <div id="lista-clientes" class="list"></div>
       </section>
 
+      <!-- ============================= CREDENCIALES ============================= -->
       <section id="view-credenciales" class="view">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
-          <h2 style="color: var(--primary);">Credenciales</h2>
-          <button class="btn-primary" id="btn-nueva-credencial">➕ Nueva Credencial</button>
+        <div class="view-header">
+          <h2>Credenciales</h2>
+          <button type="button" class="btn-primary" id="btn-nueva-credencial">➕ Nueva Credencial</button>
         </div>
-        <div id="lista-credenciales"></div>
+        <div id="lista-credenciales" class="list"></div>
       </section>
 
+      <!-- ============================= NOTIFICACIONES ============================= -->
       <section id="view-notificaciones" class="view">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
-          <h2 style="color: var(--primary);">Notificaciones</h2>
-          <button class="btn-secondary" onclick="marcarTodasLeidas()">Marcar todas como leídas</button>
+        <div class="view-header">
+          <h2>Notificaciones</h2>
+          <button type="button" class="btn-secondary" onclick="marcarTodasLeidas()">Marcar todas como leídas</button>
         </div>
-        <div id="lista-notificaciones"></div>
+        <div id="lista-notificaciones" class="list"></div>
       </section>
 
+      <!-- ============================= ESCÁNER ============================= -->
       <section id="view-escaner" class="view">
         <div class="card">
           <h2 style="color: var(--primary); margin-bottom: 0.8rem;">📷 Escanear QR de reserva</h2>
@@ -341,103 +223,109 @@
         </div>
       </section>
 
+      <!-- ============================= PERSONALIZAR ============================= -->
       <section id="view-personalizar" class="view">
         <div class="card">
           <h2 style="color: var(--primary); margin-bottom: 1rem;">🎨 Personalizar PWA</h2>
           <div class="grid-2">
             <div class="input-group">
-              <label>Nombre de la app</label>
+              <label for="pwa-nombre">Nombre de la app</label>
               <input type="text" id="pwa-nombre" />
             </div>
             <div class="input-group">
-              <label>Icono (emoji)</label>
+              <label for="pwa-icono">Icono (emoji)</label>
               <input type="text" id="pwa-icono" />
             </div>
           </div>
           <div class="input-group">
-            <label>Color primario</label>
+            <label for="pwa-color">Color primario</label>
             <input type="color" id="pwa-color" style="height: 44px;" />
           </div>
           <div class="input-group">
-            <label>Título del hero</label>
+            <label for="pwa-hero-titulo">Título del hero</label>
             <input type="text" id="pwa-hero-titulo" />
           </div>
           <div class="input-group">
-            <label>Subtítulo del hero</label>
+            <label for="pwa-hero-subtitulo">Subtítulo del hero</label>
             <input type="text" id="pwa-hero-subtitulo" />
           </div>
-          <button class="btn-primary" id="btn-guardar-pwa">Guardar Configuración</button>
+          <button type="button" class="btn-primary" id="btn-guardar-pwa">Guardar Configuración</button>
         </div>
       </section>
 
+      <!-- ============================= DIAGNÓSTICO ============================= -->
       <section id="view-diagnostico" class="view">
         <div class="card">
           <h2 style="color: var(--primary); margin-bottom: 0.8rem;">🩺 Diagnóstico de sesión</h2>
           <p style="color: var(--muted); font-size: 0.9rem; margin-bottom: 1rem;">
             Muestra qué ve el servidor para tu usuario. Útil para verificar el aislamiento por gestor.
           </p>
-          <button class="btn-primary" onclick="ejecutarDiagnostico()">Ejecutar diagnóstico</button>
-          <pre id="diagnostico-output" style="margin-top: 1rem; background: #f8fafc; padding: 1rem; border-radius: 8px; font-size: 0.8rem; overflow-x: auto; white-space: pre-wrap;"></pre>
+          <button type="button" class="btn-primary" onclick="ejecutarDiagnostico()">Ejecutar diagnóstico</button>
+          <pre id="diagnostico-output"
+               style="margin-top: 1rem; background: #f8fafc; padding: 1rem; border-radius: 8px;
+                      font-size: 0.8rem; overflow-x: auto; white-space: pre-wrap;"></pre>
         </div>
       </section>
-
     </div>
   </div>
 
+  <!-- ============================= MODAL GUAGUA ============================= -->
   <div class="modal-overlay" id="modal-guagua">
     <div class="modal">
       <div class="modal-header">
         <h3 id="modal-titulo-guagua">Nueva Guagua</h3>
-        <button data-close-modal="modal-guagua">✕</button>
+        <button type="button" data-close-modal="modal-guagua" aria-label="Cerrar">✕</button>
       </div>
       <div class="modal-body">
-        <div id="g-aviso-edicion" style="display:none; background:#fef3c7; color:#92400e; padding:0.5rem; border-radius:6px; font-size:0.85rem;">
+        <div id="g-aviso-edicion" class="aviso-edicion" style="display:none;">
           Estás editando una guagua existente.
         </div>
         <input type="hidden" id="g-id" />
         <div class="grid-2">
-          <div class="input-group"><label>Placa *</label><input type="text" id="g-placa" /></div>
+          <div class="input-group"><label for="g-placa">Placa *</label><input type="text" id="g-placa" /></div>
           <div class="input-group">
-            <label>Estado</label>
+            <label for="g-estado">Estado</label>
             <select id="g-estado">
               <option value="funcionamiento">Funcionamiento</option>
               <option value="taller">Taller</option>
             </select>
           </div>
         </div>
-        <div id="g-motivo-taller-div" style="display:none;" class="input-group">
-          <label>Motivo de taller</label>
+        <div id="g-motivo-taller-div" class="input-group" style="display:none;">
+          <label for="g-motivo-taller">Motivo de taller</label>
           <input type="text" id="g-motivo-taller" />
         </div>
         <div class="grid-2">
-          <div class="input-group"><label>Origen</label><select id="g-origen"></select></div>
-          <div class="input-group"><label>Destino</label><select id="g-destino"></select></div>
+          <div class="input-group"><label for="g-origen">Origen</label><select id="g-origen"></select></div>
+          <div class="input-group"><label for="g-destino">Destino</label><select id="g-destino"></select></div>
         </div>
         <div class="grid-3">
-          <div class="input-group"><label>Precio</label><input type="number" id="g-precio" /></div>
+          <div class="input-group"><label for="g-precio">Precio</label><input type="number" id="g-precio" /></div>
           <div class="input-group">
-            <label>Moneda</label>
+            <label for="g-moneda">Moneda</label>
             <select id="g-moneda"><option value="CUP">CUP</option><option value="MLC">MLC</option></select>
           </div>
-          <div class="input-group"><label>Asientos</label><input type="number" id="g-asientos" /></div>
+          <div class="input-group"><label for="g-asientos">Asientos</label><input type="number" id="g-asientos" /></div>
         </div>
         <div class="grid-2">
-          <div class="input-group"><label>Hora de salida</label><input type="time" id="g-salida" /></div>
-          <div class="input-group"><label>Duración (horas)</label><input type="number" id="g-duracion" step="0.5" /></div>
+          <div class="input-group"><label for="g-salida">Hora de salida</label><input type="time" id="g-salida" /></div>
+          <div class="input-group"><label for="g-duracion">Duración (horas)</label><input type="number" id="g-duracion" step="0.5" /></div>
         </div>
         <div class="input-group">
-          <label>Tipo de programación</label>
+          <label for="g-tipo-programacion">Tipo de programación</label>
           <select id="g-tipo-programacion">
             <option value="unico">Fechas específicas</option>
             <option value="recurrente">Recurrente (días de la semana)</option>
           </select>
         </div>
         <div id="programacion-unica" class="input-group">
-          <label>Fechas (separadas por coma, YYYY-MM-DD)</label>
+          <label for="g-fechas-unicas">Fechas (separadas por coma, YYYY-MM-DD)</label>
           <textarea id="g-fechas-unicas" rows="3" placeholder="2026-01-15, 2026-01-20"></textarea>
         </div>
         <div id="programacion-recurrente" style="display:none;">
-          <label style="font-size: 0.8rem; font-weight: 700; color: var(--muted); margin-bottom: 0.3rem; display: block;">Días de la semana</label>
+          <label style="font-size: 0.8rem; font-weight: 700; color: var(--muted); margin-bottom: 0.3rem; display: block;">
+            Días de la semana
+          </label>
           <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
             <label><input type="checkbox" class="dia-rec" value="0" /> Dom</label>
             <label><input type="checkbox" class="dia-rec" value="1" /> Lun</label>
@@ -449,76 +337,84 @@
           </div>
         </div>
         <div class="input-group">
-          <label>Imagen (URL o base64)</label>
+          <label for="g-imagen">Imagen (URL o base64)</label>
           <input type="text" id="g-imagen" placeholder="https://..." />
-          <img id="g-foto-preview" style="display:none; max-width: 100%; margin-top: 0.5rem; border-radius: 8px;" />
+          <img id="g-foto-preview" alt="Previsualización"
+               style="display:none; max-width: 100%; margin-top: 0.5rem; border-radius: 8px;" />
         </div>
       </div>
       <div class="modal-footer">
-        <button class="btn-secondary" data-close-modal="modal-guagua">Cancelar</button>
-        <button class="btn-primary" onclick="guardarGuagua()">Guardar</button>
+        <button type="button" class="btn-secondary" data-close-modal="modal-guagua">Cancelar</button>
+        <button type="button" class="btn-primary" onclick="guardarGuagua()">Guardar</button>
       </div>
     </div>
   </div>
 
+  <!-- ============================= MODAL CHOFER ============================= -->
   <div class="modal-overlay" id="modal-chofer">
     <div class="modal">
       <div class="modal-header">
         <h3 id="modal-titulo-chofer">Nuevo Chofer</h3>
-        <button data-close-modal="modal-chofer">✕</button>
+        <button type="button" data-close-modal="modal-chofer" aria-label="Cerrar">✕</button>
       </div>
       <div class="modal-body">
         <input type="hidden" id="chofer-id" />
-        <div class="input-group"><label>Nombre</label><input type="text" id="chofer-nombre" /></div>
+        <div class="input-group"><label for="chofer-nombre">Nombre</label><input type="text" id="chofer-nombre" /></div>
         <div class="grid-2">
-          <div class="input-group"><label>Teléfono</label><input type="tel" id="chofer-telefono" /></div>
-          <div class="input-group"><label>CI</label><input type="text" id="chofer-ci" /></div>
+          <div class="input-group"><label for="chofer-telefono">Teléfono</label><input type="tel" id="chofer-telefono" /></div>
+          <div class="input-group"><label for="chofer-ci">CI</label><input type="text" id="chofer-ci" /></div>
         </div>
-        <div class="input-group"><label>Licencia</label><input type="text" id="chofer-licencia" /></div>
-        <div class="input-group"><label>Guagua asignada (placa)</label><input type="text" id="chofer-guagua" /></div>
+        <div class="input-group"><label for="chofer-licencia">Licencia</label><input type="text" id="chofer-licencia" /></div>
+        <div class="input-group"><label for="chofer-guagua">Guagua asignada (placa)</label><input type="text" id="chofer-guagua" /></div>
       </div>
       <div class="modal-footer">
-        <button class="btn-secondary" data-close-modal="modal-chofer">Cancelar</button>
-        <button class="btn-primary" onclick="guardarChofer()">Guardar</button>
+        <button type="button" class="btn-secondary" data-close-modal="modal-chofer">Cancelar</button>
+        <button type="button" class="btn-primary" onclick="guardarChofer()">Guardar</button>
       </div>
     </div>
   </div>
 
+  <!-- ============================= MODAL CLIENTE ============================= -->
   <div class="modal-overlay" id="modal-cliente">
     <div class="modal">
       <div class="modal-header">
         <h3 id="modal-titulo-cliente">Nuevo Cliente</h3>
-        <button data-close-modal="modal-cliente">✕</button>
+        <button type="button" data-close-modal="modal-cliente" aria-label="Cerrar">✕</button>
       </div>
       <div class="modal-body">
         <input type="hidden" id="cliente-id" />
-        <div class="input-group"><label>Nombre</label><input type="text" id="cliente-nombre" /></div>
-        <div class="input-group"><label>Email</label><input type="email" id="cliente-email" /></div>
-        <div class="input-group"><label>Teléfono</label><input type="tel" id="cliente-telefono" /></div>
+        <div class="input-group"><label for="cliente-nombre">Nombre</label><input type="text" id="cliente-nombre" /></div>
+        <div class="input-group"><label for="cliente-email">Email</label><input type="email" id="cliente-email" /></div>
+        <div class="input-group"><label for="cliente-telefono">Teléfono</label><input type="tel" id="cliente-telefono" /></div>
         <div class="input-group" id="cliente-gestor-group" style="display:none;">
-          <label>Gestor asignado</label>
+          <label for="cliente-gestor">Gestor asignado</label>
           <select id="cliente-gestor"></select>
         </div>
       </div>
       <div class="modal-footer">
-        <button class="btn-secondary" data-close-modal="modal-cliente">Cancelar</button>
-        <button class="btn-primary" onclick="guardarCliente()">Guardar</button>
+        <button type="button" class="btn-secondary" data-close-modal="modal-cliente">Cancelar</button>
+        <button type="button" class="btn-primary" onclick="guardarCliente()">Guardar</button>
       </div>
     </div>
   </div>
 
+  <!-- ============================= MODAL CREDENCIAL ============================= -->
   <div class="modal-overlay" id="modal-credencial">
     <div class="modal">
       <div class="modal-header">
-        <h3>Nueva Credencial</h3>
-        <button data-close-modal="modal-credencial">✕</button>
+        <h3 id="modal-titulo-credencial">Nueva Credencial</h3>
+        <button type="button" data-close-modal="modal-credencial" aria-label="Cerrar">✕</button>
       </div>
       <div class="modal-body">
-        <div class="input-group"><label>Nombre</label><input type="text" id="cred-nombre" /></div>
-        <div class="input-group"><label>Usuario</label><input type="text" id="cred-usuario" /></div>
-        <div class="input-group"><label>Contraseña</label><input type="password" id="cred-password" /></div>
+        <input type="hidden" id="cred-id" />
+        <div class="input-group"><label for="cred-nombre">Nombre</label><input type="text" id="cred-nombre" /></div>
+        <div class="input-group"><label for="cred-usuario">Usuario</label><input type="text" id="cred-usuario" /></div>
         <div class="input-group">
-          <label>Rol</label>
+          <label for="cred-password">Contraseña <span id="cred-pass-hint" style="font-weight:400;color:var(--muted);"></span></label>
+          <input type="password" id="cred-password" autocomplete="new-password" />
+        </div>
+        <div class="input-group">
+          <label for="cred-rol">Rol</label>
           <select id="cred-rol">
             <option value="gestor">Gestor</option>
             <option value="admin">Admin</option>
@@ -528,55 +424,63 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button class="btn-secondary" data-close-modal="modal-credencial">Cancelar</button>
-        <button class="btn-primary" onclick="guardarCredencial()">Guardar</button>
+        <button type="button" class="btn-secondary" data-close-modal="modal-credencial">Cancelar</button>
+        <button type="button" class="btn-primary" onclick="guardarCredencial()">Guardar</button>
       </div>
     </div>
   </div>
 
+  <!-- ============================= MODAL MOTIVO ============================= -->
   <div class="modal-overlay" id="modal-motivo">
     <div class="modal">
       <div class="modal-header">
         <h3 id="modal-motivo-titulo">Motivo</h3>
-        <button data-close-modal="modal-motivo">✕</button>
+        <button type="button" data-close-modal="modal-motivo" aria-label="Cerrar">✕</button>
       </div>
       <div class="modal-body">
         <input type="hidden" id="motivo-reserva-id" />
         <input type="hidden" id="motivo-accion" />
         <div class="input-group">
-          <label>Escribe el motivo (el cliente lo verá)</label>
+          <label for="motivo-texto">Escribe el motivo (el cliente lo verá)</label>
           <textarea id="motivo-texto" rows="4"></textarea>
         </div>
       </div>
       <div class="modal-footer">
-        <button class="btn-secondary" data-close-modal="modal-motivo">Cancelar</button>
-        <button class="btn-primary" onclick="confirmarCambioEstadoConMotivo()">Confirmar</button>
+        <button type="button" class="btn-secondary" data-close-modal="modal-motivo">Cancelar</button>
+        <button type="button" class="btn-primary" onclick="confirmarCambioEstadoConMotivo()">Confirmar</button>
       </div>
     </div>
   </div>
 
-  <!-- Contenedor del Toast -->
-  <div id="toast"></div>
+  <!-- ============================= TOAST ÚNICO ============================= -->
+  <div id="toast" role="status" aria-live="polite"></div>
 
+  <!-- ============================= SCRIPTS ============================= -->
   <script src="/permisos.js"></script>
   <script src="/admin.js"></script>
 
   <script>
-    // ==========================================
-    // FUNCIONES AUXILIARES Y PUSH
-    // ==========================================
-
-    // 1. Lógica del Toast
-    function mostrarToast(msg, tipo = 'success') {
+    /* ==========================================================
+       TOAST ÚNICO
+       Se cierra solo a los pocos segundos.
+       ========================================================== */
+    let _toastTimeout = null;
+    function mostrarToast(msg, tipo = 'success', duracion = 3500) {
       const t = document.getElementById('toast');
       if (!t) return;
+      if (_toastTimeout) clearTimeout(_toastTimeout);
       t.textContent = msg;
-      t.className = tipo === 'error' ? 'show error' : 'show';
-      setTimeout(() => { t.className = ''; }, 3500); // Desaparece a los 3.5s
+      t.className = 'show ' + (tipo || 'success');
+      _toastTimeout = setTimeout(() => {
+        t.className = '';
+        _toastTimeout = null;
+      }, duracion);
     }
     window.mostrarToast = mostrarToast;
 
-    // 2. Lógica de Notificaciones Push
+    /* ==========================================================
+       PUSH (se dispara desde iniciarPanel en admin.js)
+       ========================================================== */
     function urlBase64ToUint8Array(base64String) {
       const padding = '='.repeat((4 - base64String.length % 4) % 4);
       const base64 = (base64String + padding).replace(/\-/g, '+').replace(/_/g, '/');
@@ -586,84 +490,120 @@
       return outputArray;
     }
 
-    async function inicializarPush() {
-      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-        console.warn('Push no soportado en este navegador');
-        return;
-      }
-
+    window.inicializarPush = async function inicializarPush() {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
       try {
-        // Si ya está suscrito, no hacer nada (para no saturar)
         const reg = await navigator.serviceWorker.ready;
         let subscription = await reg.pushManager.getSubscription();
-
         if (!subscription) {
           const permiso = await Notification.requestPermission();
-          if (permiso !== 'granted') {
-            console.warn('Permiso de notificaciones denegado');
-            return;
-          }
-
+          if (permiso !== 'granted') return;
           const resKey = await apiFetch('/api/push/vapid-public-key');
           const { publicKey } = await resKey.json();
-          if (!publicKey) return console.warn('No hay VAPID key en el servidor');
-
+          if (!publicKey) return;
           subscription = await reg.pushManager.subscribe({
             userVisibleOnly: true,
             applicationServerKey: urlBase64ToUint8Array(publicKey)
           });
         }
-
-        // Enviar al servidor (actualiza o crea)
         await apiFetch('/api/push/subscribe', {
           method: 'POST',
           body: JSON.stringify({ subscription })
         });
-        console.log('✅ Suscripción Push asegurada en Admin');
       } catch (err) {
         console.error('Error al suscribirse a Push:', err);
       }
-    }
+    };
 
-    // 3. Lógica para abrir modales de Chofer, Cliente y Credencial
+    /* ==========================================================
+       GUARDAR CHOFER / CLIENTE / CREDENCIAL
+       (dependen de helpers de admin.js: $, apiFetch, cargarTodo, etc.)
+       ========================================================== */
     window.guardarChofer = async () => {
       if (typeof requirePermiso === 'function' && !requirePermiso($('#chofer-id').value ? 'choferes.editar' : 'choferes.crear')) return;
       const id = $('#chofer-id').value;
-      const body = { nombre: $('#chofer-nombre').value.trim(), telefono: $('#chofer-telefono').value.trim(), ci: $('#chofer-ci').value.trim(), licencia: $('#chofer-licencia').value.trim(), guaguaId: $('#chofer-guagua').value.trim() };
+      const body = {
+        nombre: $('#chofer-nombre').value.trim(),
+        telefono: $('#chofer-telefono').value.trim(),
+        ci: $('#chofer-ci').value.trim(),
+        licencia: $('#chofer-licencia').value.trim(),
+        guaguaId: $('#chofer-guagua').value.trim()
+      };
       if (!body.nombre) return mostrarToast('El nombre es obligatorio', 'error');
       try {
-        const url = id ? `/api/choferes/${id}` : '/api/choferes';
+        const url = id ? `/api/choferes/${encodeURIComponent(id)}` : '/api/choferes';
         const method = id ? 'PUT' : 'POST';
         const res = await apiFetch(url, { method, body: JSON.stringify(body) });
-        if (!res.ok) throw new Error();
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || 'Error al guardar');
+        }
         $('#modal-chofer').classList.remove('open');
         await cargarTodo();
         mostrarToast('Chofer guardado');
-      } catch { mostrarToast('Error al guardar chofer', 'error'); }
+      } catch (e) {
+        mostrarToast(e.message || 'Error al guardar chofer', 'error');
+      }
     };
 
     window.guardarCliente = async () => {
       if (typeof requirePermiso === 'function' && !requirePermiso($('#cliente-id').value ? 'clientes.editar' : 'clientes.crear')) return;
       const id = $('#cliente-id').value;
-      const body = { nombre: $('#cliente-nombre').value.trim(), email: $('#cliente-email').value.trim(), telefono: $('#cliente-telefono').value.trim() };
+      const body = {
+        nombre: $('#cliente-nombre').value.trim(),
+        email: $('#cliente-email').value.trim(),
+        telefono: $('#cliente-telefono').value.trim()
+      };
       if (!body.nombre || !body.email) return mostrarToast('Nombre y email son obligatorios', 'error');
       const gestorSel = $('#cliente-gestor');
       if (gestorSel && gestorSel.value) body.gestorId = gestorSel.value;
-      
       try {
-        const url = id ? `/api/usuarios/${id}` : '/api/usuarios';
+        const url = id ? `/api/usuarios/${encodeURIComponent(id)}` : '/api/usuarios';
         const method = id ? 'PUT' : 'POST';
         const res = await apiFetch(url, { method, body: JSON.stringify(body) });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          throw new Error(err.error || 'Error');
+          throw new Error(err.error || 'Error al guardar');
         }
         $('#modal-cliente').classList.remove('open');
         await cargarTodo();
         mostrarToast('Cliente guardado');
-      } catch (e) { mostrarToast(e.message || 'Error al guardar cliente', 'error'); }
+      } catch (e) {
+        mostrarToast(e.message || 'Error al guardar cliente', 'error');
+      }
     };
 
+    window.guardarCredencial = async () => {
+      if (typeof requirePermiso === 'function' && !requirePermiso($('#cred-id').value ? 'credenciales.editar' : 'credenciales.crear')) return;
+      const id = $('#cred-id').value;
+      const password = $('#cred-password').value;
+      const body = {
+        nombre: $('#cred-nombre').value.trim(),
+        usuario: $('#cred-usuario').value.trim(),
+        rol: $('#cred-rol').value
+      };
+      if (!body.usuario) return mostrarToast('El usuario es obligatorio', 'error');
+      if (!id && !password) return mostrarToast('La contraseña es obligatoria al crear', 'error');
+      if (password) body.password = password;
+      try {
+        const url = id ? `/api/credenciales/${encodeURIComponent(id)}` : '/api/credenciales';
+        const method = id ? 'PUT' : 'POST';
+        const res = await apiFetch(url, { method, body: JSON.stringify(body) });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || 'Error al guardar');
+        }
+        $('#modal-credencial').classList.remove('open');
+        await cargarTodo();
+        mostrarToast('Credencial guardada');
+      } catch (e) {
+        mostrarToast(e.message || 'Error al guardar credencial', 'error');
+      }
+    };
+
+    /* ==========================================================
+       BOTONES "NUEVO"
+       ========================================================== */
     document.getElementById('btn-nuevo-cliente')?.addEventListener('click', () => {
       if (typeof requirePermiso === 'function' && !requirePermiso('clientes.crear')) return;
       $('#cliente-id').value = '';
@@ -698,28 +638,21 @@
       $('#modal-chofer').classList.add('open');
     });
 
-    window.guardarCredencial = async () => {
-      if (typeof requirePermiso === 'function' && !requirePermiso('credenciales.crear')) return;
-      const body = { nombre: $('#cred-nombre').value.trim(), usuario: $('#cred-usuario').value.trim(), password: $('#cred-password').value, rol: $('#cred-rol').value };
-      if (!body.usuario || !body.password) return mostrarToast('Usuario y contraseña son obligatorios', 'error');
-      try {
-        const res = await apiFetch('/api/credenciales', { method: 'POST', body: JSON.stringify(body) });
-        if (!res.ok) throw new Error();
-        $('#modal-credencial').classList.remove('open');
-        await cargarTodo();
-        mostrarToast('Credencial guardada');
-      } catch { mostrarToast('Error al guardar credencial', 'error'); }
-    };
-
     document.getElementById('btn-nueva-credencial')?.addEventListener('click', () => {
       if (typeof requirePermiso === 'function' && !requirePermiso('credenciales.crear')) return;
+      $('#cred-id').value = '';
       $('#cred-nombre').value = '';
       $('#cred-usuario').value = '';
       $('#cred-password').value = '';
       $('#cred-rol').value = 'gestor';
+      $('#modal-titulo-credencial').textContent = 'Nueva Credencial';
+      $('#cred-pass-hint').textContent = '';
       $('#modal-credencial').classList.add('open');
     });
 
+    /* ==========================================================
+       DIAGNÓSTICO
+       ========================================================== */
     window.ejecutarDiagnostico = async () => {
       const out = document.getElementById('diagnostico-output');
       if (!out) return;
@@ -737,14 +670,6 @@
         out.textContent = 'Error: ' + e.message;
       }
     };
-
-    // 4. Disparar Push cuando el panel esté visible
-    const checkLoginAndPush = setInterval(() => {
-      if (document.getElementById('app')?.classList.contains('visible')) {
-        clearInterval(checkLoginAndPush);
-        inicializarPush();
-      }
-    }, 1000);
   </script>
 </body>
 </html>
