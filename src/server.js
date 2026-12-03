@@ -3,7 +3,7 @@ import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
-import * as webpush from 'web-push';
+import webpush from 'web-push';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -39,7 +39,7 @@ if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
 const cache = {
   guaguas: null, reservas: null, usuarios: null, credenciales: null, config: null,
   valoraciones: null, origenes: null, destinos: null, choferes: null, notificaciones: null,
-  suscripciones: null // <-- Nueva caché
+  suscripciones: null
 };
 
 // ==========================================
@@ -255,7 +255,6 @@ async function enviarPushAUsuarios(usuariosIds, titulo, cuerpo, url) {
           await webpush.sendNotification(sub.subscription, payload);
         } catch (error) {
           if (error.statusCode === 410 || error.statusCode === 404) {
-            // Suscripción expirada o inválida, marcar para eliminar
             sub._eliminar = true;
             huboCambios = true;
           } else {
@@ -357,7 +356,7 @@ async function inicializarDatos() {
     if (!await leerJSON('destinos'))         await guardarJSON('destinos', ['La Habana', 'Santiago de Cuba', 'Varadero', 'Holguín', 'Trinidad']);
     if (!await leerJSON('choferes'))         await guardarJSON('choferes', []);
     if (!await leerJSON('notificaciones'))   await guardarJSON('notificaciones', []);
-    if (!await leerJSON('suscripciones'))    await guardarJSON('suscripciones', []); // <-- NUEVO
+    if (!await leerJSON('suscripciones'))    await guardarJSON('suscripciones', []);
 
     let configData = await leerJSON('config');
     if (!configData) {
@@ -397,16 +396,13 @@ app.post('/api/push/subscribe', requireAuth, async (req, res) => {
     const lista = actual ? actual.data : [];
     const sha = actual ? actual.sha : null;
 
-    // Identificar al usuario
     let userId = String(req.sesion.id);
     if (req.sesion.rol === 'cliente') {
-      userId = norm(req.sesion.email); // Para clientes usamos el email como ID
+      userId = norm(req.sesion.email);
     }
 
-    // Eliminar suscripciones viejas de este mismo dispositivo para evitar duplicados
     const filtrada = lista.filter(s => s.subscription.endpoint !== subscription.endpoint);
     
-    // Agregar la nueva
     filtrada.push({
       userId: userId,
       rol: req.sesion.rol,
@@ -752,7 +748,7 @@ app.delete('/api/guaguas/:placa/:fecha', requireAuth, requirePermiso('guaguas.ed
 });
 
 // ==========================================
-// RESERVAS (CON NOTIFICACIONES PUSH)
+// RESERVAS (CON NOTIFICACIONES PUSH Y CANCELACIÓN CLIENTE)
 // ==========================================
 app.get('/api/reservas', requireAuth, requirePermiso('reservas.ver'), async (req, res) => {
   try {
@@ -824,18 +820,37 @@ app.post('/api/reservas', requireAuth, async (req, res) => {
   } catch (error) { res.status(500).json({ error: 'Error al procesar reserva' }); }
 });
 
-app.put('/api/reservas/:id', requireAuth, requirePermiso('reservas.gestionar'), async (req, res) => {
+app.put('/api/reservas/:id', requireAuth, async (req, res) => {
   try {
     const reservasData = await leerJSON('reservas', true);
     const reservas = reservasData.data;
     const index = reservas.findIndex(r => r.id === req.params.id);
     if (index === -1) return res.status(404).json({ error: 'No encontrada' });
 
-    if (req.sesion.rol === 'gestor' && String(reservas[index].gestorId) !== String(req.sesion.id)) return res.status(403).json({ error: 'Esta reserva no pertenece a tus clientes' });
+    // --- VALIDACIÓN DE PERMISOS ---
+    if (req.sesion.rol === 'cliente') {
+      // Un cliente solo puede cancelar SU reserva
+      if (norm(reservas[index].email) !== norm(req.sesion.email)) {
+        return res.status(403).json({ error: 'Esta reserva no te pertenece' });
+      }
+      if (req.body.estado !== 'cancelada') {
+        return res.status(403).json({ error: 'Los clientes solo pueden cancelar sus reservas' });
+      }
+    } else {
+      // Admin, gestor y auditor usan los permisos normales
+      if (!puedeRol(req.sesion.rol, 'reservas.gestionar')) {
+        return res.status(403).json({ error: 'Sin permiso para gestionar reservas' });
+      }
+      // Un gestor solo gestiona reservas de sus clientes
+      if (req.sesion.rol === 'gestor' && String(reservas[index].gestorId) !== String(req.sesion.id)) {
+        return res.status(403).json({ error: 'Esta reserva no pertenece a tus clientes' });
+      }
+    }
 
     const estadoAnterior = reservas[index].estado;
     const estadoNuevo = req.body.estado;
 
+    // Liberar asientos si se cancela o rechaza
     const estadosQueLiberan = ['cancelada', 'cancelada_admin', 'rechazada'];
     if (estadosQueLiberan.includes(estadoNuevo) && !estadosQueLiberan.includes(estadoAnterior)) {
       const guaguasData = await leerJSON('guaguas', true);
@@ -844,7 +859,10 @@ app.put('/api/reservas/:id', requireAuth, requirePermiso('reservas.gestionar'), 
         const gIndex = guaguas.findIndex(g => g.placa === reservas[index].guaguaId || g.id === reservas[index].guaguaId);
         if (gIndex !== -1) {
           const fechaObj = guaguas[gIndex].fechas.find(f => f.fecha === reservas[index].fechaViaje);
-          if (fechaObj) { fechaObj.asientosDisp = (fechaObj.asientosDisp ?? 0) + Number(reservas[index].cantidad || 0); await guardarJSON('guaguas', guaguas, guaguasData.sha); }
+          if (fechaObj) { 
+            fechaObj.asientosDisp = (fechaObj.asientosDisp ?? 0) + Number(reservas[index].cantidad || 0); 
+            await guardarJSON('guaguas', guaguas, guaguasData.sha); 
+          }
         }
       }
     }
@@ -852,8 +870,8 @@ app.put('/api/reservas/:id', requireAuth, requirePermiso('reservas.gestionar'), 
     reservas[index] = { ...reservas[index], ...req.body };
     await guardarJSON('reservas', reservas, reservasData.sha);
 
-    // --- ENVIAR PUSH AL CLIENTE ---
-    if (estadoAnterior !== estadoNuevo) {
+    // --- ENVIAR PUSH AL CLIENTE (Si el cambio lo hizo un admin o gestor) ---
+    if (estadoAnterior !== estadoNuevo && req.sesion.rol !== 'cliente') {
       const mensajes = {
         confirmada: 'ha sido ACEPTADA ✅',
         cancelada: 'ha sido CANCELADA ❌',
@@ -862,10 +880,10 @@ app.put('/api/reservas/:id', requireAuth, requirePermiso('reservas.gestionar'), 
       };
       const accion = mensajes[estadoNuevo] || `cambió a ${estadoNuevo}`;
       await enviarPushAUsuarios(
-        [norm(reservas[index].email)], // Buscamos al cliente por email
+        [norm(reservas[index].email)],
         'Actualización de Reserva',
         `Tu reserva ${reservas[index].codigo} ${accion}.`,
-        '/' 
+        '/'
       );
     }
 
