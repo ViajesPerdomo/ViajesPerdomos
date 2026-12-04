@@ -165,5 +165,17 @@
     "fecha": "2026-12-04T00:06:15.545Z",
     "leida": false,
     "informada": false
+  },
+  {
+    "tipo": "info",
+    "mensaje": "Reserva VP-KI8ZNY marcada como confirmada.",
+    "cliente": "Gricel",
+    "email": "dgrisel940@gmail.com",
+    "codigoReserva": "VP-KI8ZNY",
+    "id": "1796342926043",
+    "fecha": "2026-12-04T00:08:46.043Z",
+    "leida": false,
+    "informada": false,
+    "gestorId": null
   }
 ]
