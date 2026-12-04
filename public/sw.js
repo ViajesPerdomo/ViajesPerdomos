@@ -1,8 +1,8 @@
 // ==========================================
 // SERVICE WORKER — Viajes Perdomo
-// Versión: v6 (Web Push con iconos y redirección mejorada)
+// Versión: v7 (Web Push con tag único)
 // ==========================================
-const CACHE_NAME = 'vp-cache-v6';
+const CACHE_NAME = 'vp-cache-v7';
 const SHELL = ['/', '/index.html', '/cliente.html', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
@@ -65,7 +65,6 @@ self.addEventListener('push', (event) => {
     try { 
       data = event.data.json(); 
     } catch (e) { 
-      // Fallback si el push es texto plano
       data = { title: 'Viajes Perdomo', body: event.data.text() }; 
     }
   }
@@ -74,10 +73,10 @@ self.addEventListener('push', (event) => {
   
   const opciones = {
     body: data.body || 'Tienes una nueva notificación.',
-    // Si el backend no manda icono, usamos el logo de Viajes Perdomo
     icon: data.icon || '/icon-192.png', 
     badge: data.badge || '/badge-72.png',
-    tag: data.tag || 'vp-notif', // Agrupa notificaciones para no llenar la pantalla
+    // 🔥 EL TAG ÚNICO: Evita que Android oculte las notificaciones nuevas
+    tag: data.tag || 'vp-notif-' + Date.now(), 
     renotify: true,
     data: { 
       url: data.url || '/cliente.html', 
@@ -91,7 +90,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(self.registration.showNotification(titulo, opciones));
 });
 
-// ✅ CLIC EN NOTIFICACIÓN (Redirección inteligente mejorada)
+// ✅ CLIC EN NOTIFICACIÓN (Redirección inteligente)
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   
@@ -109,7 +108,6 @@ self.addEventListener('notificationclick', (event) => {
           if ('navigate' in client) {
             return client.navigate(urlDestino);
           }
-          // Si el cliente no soporta navigate, abrimos ventana nueva
           return clients.openWindow(urlDestino);
         }
       }
@@ -122,7 +120,7 @@ self.addEventListener('notificationclick', (event) => {
 });
 
 self.addEventListener('notificationclose', (event) => {
-  // Opcional: Aquí podrías enviar telemetría de cuántas notificaciones se ignoran
+  // Opcional: Telemetría de notificaciones ignoradas
 });
 
 self.addEventListener('message', (event) => {
