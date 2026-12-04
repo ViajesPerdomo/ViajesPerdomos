@@ -30,5 +30,21 @@
     "moneda": "CUP",
     "estado": "pendiente",
     "createdAt": "2026-12-04T00:10:42.932Z"
+  },
+  {
+    "nombre": "Gricel",
+    "email": "dgrisel940@gmail.com",
+    "gestorId": "1796225021568",
+    "ci": "03112074649",
+    "telefono": "56918781",
+    "guaguaId": "A1",
+    "fechaViaje": "2026-12-03",
+    "cantidad": 1,
+    "id": "1796344763726",
+    "codigo": "VP-85TCKW",
+    "total": 20000,
+    "moneda": "CUP",
+    "estado": "pendiente",
+    "createdAt": "2026-12-04T00:39:23.726Z"
   }
 ]
