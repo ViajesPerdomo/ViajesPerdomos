@@ -1,8 +1,8 @@
 [
   {
-    "userId": "dgrisel940@gmail.com",
-    "email": "dgrisel940@gmail.com",
-    "rol": "cliente",
+    "userId": "1794278984333",
+    "email": null,
+    "rol": "admin",
     "subscription": {
       "endpoint": "https://fcm.googleapis.com/fcm/send/fre4fK0wmxs:APA91bHDD7FNfWUREQ7r8X8pjRqWg-a9fPtL07wrOm4neHl-BXgD5BMSch92PeIYIiiGlJtK0TRPom6Ph7paZ6k2ggTGE-UMTtPUoHIYjFT4OMKNzQ8fBY62Y6MW6KccXZwYSq483QT3",
       "expirationTime": null,
@@ -11,6 +11,6 @@
         "auth": "4iyGJjTussOMJcrv4kVzCw"
       }
     },
-    "fecha": "2026-12-04T14:13:50.204Z"
+    "fecha": "2026-12-04T14:14:22.998Z"
   }
 ]
