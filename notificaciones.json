@@ -234,7 +234,7 @@
     "codigoReserva": "VP-WDFH51",
     "id": "1796344880118",
     "fecha": "2026-12-04T00:41:20.118Z",
-    "leida": false,
+    "leida": true,
     "informada": false,
     "gestorId": null
   },
