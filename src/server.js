@@ -261,7 +261,6 @@ function logPush(evento, data) {
 const dormir = (ms) => new Promise(r => setTimeout(r, ms));
 
 // Elimina suscripciones muertas de forma idempotente POR ENDPOINT.
-// Relee el estado fresco para no pisar suscripciones nuevas (evita la race condition del sha).
 async function eliminarSuscripcionesPorEndpoint(endpointsMuertos) {
   if (!endpointsMuertos.size) return;
   for (let intento = 0; intento < 3; intento++) {
@@ -269,7 +268,7 @@ async function eliminarSuscripcionesPorEndpoint(endpointsMuertos) {
       const actual = await leerJSON('suscripciones', true);
       const lista = actual ? actual.data : [];
       const filtrada = lista.filter(s => !endpointsMuertos.has(s.subscription?.endpoint));
-      if (filtrada.length === lista.length) return; // nada que borrar
+      if (filtrada.length === lista.length) return;
       await guardarJSON('suscripciones', filtrada, actual?.sha);
       logPush('suscripciones_limpiadas', { eliminadas: lista.length - filtrada.length });
       return;
@@ -299,7 +298,14 @@ async function enviarPushAUsuarios(usuariosIds, titulo, cuerpo, url, opciones = 
       return { enviados: 0, fallidos: 0, eliminadas: 0 };
     }
 
-    const payload = JSON.stringify({ title: titulo, body: cuerpo, url: url || '/' });
+    // Añadimos icono y badge por defecto en el payload para que el SW lo reciba
+    const payload = JSON.stringify({ 
+      title: titulo, 
+      body: cuerpo, 
+      url: url || '/',
+      icon: '/icon-192.png',
+      badge: '/badge-72.png'
+    });
 
     for (const uid of idsSet) {
       const subsDelUsuario = lista.filter(s => String(s.userId) === String(uid));
@@ -367,7 +373,7 @@ async function enviarPushAUsuarios(usuariosIds, titulo, cuerpo, url, opciones = 
   return { enviados, fallidos, eliminadas: endpointsMuertos.size };
 }
 
-// Helper: IDs de admins (para notificar a administración)
+// Helper: IDs de admins
 async function idsAdmins() {
   try {
     const data = await leerJSON('credenciales');
@@ -526,7 +532,6 @@ app.post('/api/push/subscribe', requireAuth, async (req, res) => {
       userId = norm(req.sesion.email);
     }
 
-    // Deduplicar por endpoint (un endpoint = un dispositivo = un usuario activo)
     const filtrada = lista.filter(s => s.subscription?.endpoint !== subscription.endpoint);
 
     filtrada.push({
@@ -834,7 +839,7 @@ app.put('/api/guaguas/:placa', requireAuth, requirePermiso('guaguas.editar'), as
     if (estadoNuevo === 'taller' && estadoAnterior !== 'taller') {
       await notificarClientesDeGuagua(
         lista[idx].placa,
-        'Guagua en taller 🛠️',
+        'Viajes Perdomo',
         `La guagua de tu ruta ${lista[idx].origen} → ${lista[idx].destino} entró en taller. Te contactaremos para reprogramar.`
       );
     }
@@ -869,7 +874,7 @@ app.put('/api/guaguas/:placa/cambiar-placa', requireAuth, requirePermiso('guagua
     // --- AVISAR A CLIENTES CON RESERVAS AFECTADAS ---
     await notificarClientesDeGuagua(
       nuevaPlaca,
-      'Cambio de guagua',
+      'Viajes Perdomo',
       `La guagua de tu reserva cambió de placa a ${nuevaPlaca}. Tu reserva sigue vigente.`
     );
 
@@ -958,7 +963,7 @@ app.post('/api/reservas', requireAuth, async (req, res) => {
       await enviarPushAUsuarios(
         destinatarios,
         'Nueva Reserva 🚌',
-        `${nuevaReserva.nombre} reservó ${cantidadNum} asiento(s) para ${guagua.origen} → ${guagua.destino}.`,
+        `${nuevaReserva.nombre} reservó ${cantidadNum} asiento(s) para el ${fechaViaje}.`,
         '/'
       );
     }
@@ -1017,14 +1022,21 @@ app.put('/api/reservas/:id', requireAuth, async (req, res) => {
     // --- PUSH SEGÚN QUIÉN HIZO EL CAMBIO ---
     if (estadoAnterior !== estadoNuevo) {
       const mensajes = {
-        confirmada: 'ha sido ACEPTADA ✅',
-        cancelada: 'ha sido CANCELADA ❌',
-        cancelada_admin: 'ha sido CANCELADA por el administrador ❌',
-        rechazada: 'ha sido RECHAZADA ⚠️',
-        completada: 'ha sido COMPLETADA ✔️'
+        confirmada: 'CONFIRMADA ✅',
+        cancelada: 'CANCELADA ❌',
+        cancelada_admin: 'CANCELADA por administración ❌',
+        rechazada: 'RECHAZADA ⚠️',
+        completada: 'COMPLETADA ✔️'
       };
-      const accion = mensajes[estadoNuevo] || `cambió a ${estadoNuevo}`;
+      const accion = mensajes[estadoNuevo] || `CAMBIADA A ${estadoNuevo.toUpperCase()}`;
       const reserva = reservas[index];
+
+      // Formatear fecha: de YYYY-MM-DD a DD/MM/YYYY
+      let fechaFormateada = reserva.fechaViaje;
+      if (reserva.fechaViaje) {
+        const [year, month, day] = reserva.fechaViaje.split('-');
+        fechaFormateada = `${day}/${month}/${year}`;
+      }
 
       if (req.sesion.rol === 'cliente') {
         // El cliente canceló: avisar a admins + gestor de la reserva
@@ -1034,7 +1046,7 @@ app.put('/api/reservas/:id', requireAuth, async (req, res) => {
           await enviarPushAUsuarios(
             destinatarios,
             'Reserva cancelada por el cliente',
-            `${reserva.nombre} canceló la reserva ${reserva.codigo} (${reserva.cantidad} asiento(s), ${reserva.fechaViaje}).`,
+            `${reserva.nombre} canceló su reserva para el ${fechaFormateada}.`,
             '/'
           );
         }
@@ -1042,8 +1054,8 @@ app.put('/api/reservas/:id', requireAuth, async (req, res) => {
         // Admin/gestor cambió el estado: avisar al cliente
         await enviarPushAUsuarios(
           [norm(reserva.email)],
-          'Actualización de Reserva',
-          `Tu reserva ${reserva.codigo} ${accion}.`,
+          'Viajes Perdomo', // Título de la notificación
+          `${reserva.nombre}, tu reserva para el ${fechaFormateada} ha sido ${accion}.`,
           '/'
         );
       }
@@ -1079,8 +1091,8 @@ app.delete('/api/reservas/:id', requireAuth, requirePermiso('reservas.eliminar')
     if (reserva.email) {
       await enviarPushAUsuarios(
         [norm(reserva.email)],
-        'Reserva eliminada',
-        `Tu reserva ${reserva.codigo || reserva.id} fue eliminada por administración.`,
+        'Viajes Perdomo',
+        `${reserva.nombre}, tu reserva para el ${reserva.fechaViaje} fue eliminada por administración.`,
         '/'
       );
     }
@@ -1146,7 +1158,7 @@ app.post('/api/notificaciones', requireAuth, requirePermiso('notificaciones.marc
     if (destinatarios.size) {
       await enviarPushAUsuarios(
         [...destinatarios],
-        req.body.titulo || 'Notificación',
+        'Viajes Perdomo',
         req.body.mensaje || 'Tienes una nueva notificación.',
         req.body.url || '/'
       );
