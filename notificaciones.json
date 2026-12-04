@@ -246,7 +246,7 @@
     "codigoReserva": "VP-70DG4Q",
     "id": "1796345000152",
     "fecha": "2026-12-04T00:43:20.152Z",
-    "leida": false,
+    "leida": true,
     "informada": false,
     "gestorId": null
   },
