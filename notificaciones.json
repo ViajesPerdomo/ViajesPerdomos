@@ -357,5 +357,17 @@
     "fecha": "2026-12-04T14:13:59.828Z",
     "leida": false,
     "informada": false
+  },
+  {
+    "tipo": "info",
+    "mensaje": "Reserva VP-S3T5KH marcada como confirmada.",
+    "cliente": "Gricel",
+    "email": "dgrisel940@gmail.com",
+    "codigoReserva": "VP-S3T5KH",
+    "id": "1796394810671",
+    "fecha": "2026-12-04T14:33:30.671Z",
+    "leida": false,
+    "informada": false,
+    "gestorId": null
   }
 ]
