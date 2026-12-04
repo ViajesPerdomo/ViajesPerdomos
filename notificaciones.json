@@ -342,7 +342,7 @@
     "codigoReserva": "VP-Z0H3E7",
     "id": "1796391605191",
     "fecha": "2026-12-04T13:40:05.191Z",
-    "leida": false,
+    "leida": true,
     "informada": false,
     "gestorId": null
   },
