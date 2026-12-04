@@ -309,5 +309,17 @@
     "fecha": "2026-12-04T00:55:02.585Z",
     "leida": false,
     "informada": false
+  },
+  {
+    "tipo": "info",
+    "mensaje": "Reserva VP-92GGE2 marcada como confirmada.",
+    "cliente": "Gricel",
+    "email": "dgrisel940@gmail.com",
+    "codigoReserva": "VP-92GGE2",
+    "id": "1796345725968",
+    "fecha": "2026-12-04T00:55:25.968Z",
+    "leida": false,
+    "informada": false,
+    "gestorId": null
   }
 ]
