@@ -120,7 +120,7 @@
     .modal-body { padding: 1rem; display: flex; flex-direction: column; gap: 1rem; }
     .btn-confirm { background: var(--success); color: white; border: none; padding: 1rem; border-radius: 8px; font-weight: bold; cursor: pointer; }
     
-    /* TOAST ARREGLADO */
+    /* TOAST */
     .toast { 
       position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%) translateY(100px); 
       background: var(--success); color: white; padding: 0.8rem 1.5rem; border-radius: 8px; 
@@ -132,6 +132,20 @@
 
     .qr-modal-img { display: block; margin: 0 auto; width: 250px; height: 250px; }
     .empty-msg { grid-column: 1/-1; text-align: center; padding: 2rem; color: var(--muted); }
+
+    /* 🩹 PATCH: banner de activación de notificaciones */
+    #banner-push {
+      position: fixed; bottom: 1rem; right: 1rem; left: 1rem; max-width: 420px; margin: 0 auto;
+      background: var(--primary-dark); color: white; padding: 0.9rem 1rem; border-radius: 10px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.25); z-index: 9500; display: none;
+      font-size: 0.85rem; align-items: center; gap: 0.6rem;
+    }
+    #banner-push.show { display: flex; }
+    #banner-push button {
+      background: var(--accent); border: none; color: white; font-weight: 700;
+      padding: 0.45rem 0.8rem; border-radius: 6px; cursor: pointer; white-space: nowrap;
+    }
+    #banner-push .cerrar { background: transparent; padding: 0.2rem 0.4rem; font-size: 1rem; }
 
     @media (min-width: 768px) {
       #sidebar { transform: translateX(0); }
@@ -355,8 +369,15 @@
     </div>
   </div>
 
-  <!-- Toast arreglado -->
+  <!-- Toast -->
   <div class="toast" id="toast"></div>
+
+  <!-- 🩹 PATCH: banner de activación de notificaciones -->
+  <div id="banner-push">
+    <span>🔔 Activa las notificaciones para enterarte de tus reservas.</span>
+    <button id="banner-push-activar">Activar</button>
+    <button class="cerrar" id="banner-push-cerrar">✕</button>
+  </div>
 
   <script>
     let GUAGUAS_AGRUPADAS = [];
@@ -374,16 +395,52 @@
 
     function getToken() { return localStorage.getItem(TOKEN_KEY); }
 
+    // 🩹 PATCH: IndexedDB para que el SW pueda autenticar pushsubscriptionchange
+    const IDB_NAME = 'vp-auth';
+    const IDB_STORE = 'kv';
+    const IDB_KEY = 'token';
+
+    function abrirIDB() {
+      return new Promise((resolve) => {
+        try {
+          const req = indexedDB.open(IDB_NAME, 1);
+          req.onupgradeneeded = () => { try { req.result.createObjectStore(IDB_STORE); } catch {} };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        } catch { resolve(null); }
+      });
+    }
+
+    async function guardarTokenEnIDB(token) {
+      const db = await abrirIDB();
+      if (!db || !db.objectStoreNames.contains(IDB_STORE)) return;
+      try {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put(token, IDB_KEY);
+      } catch {}
+    }
+
+    async function borrarTokenDeIDB() {
+      const db = await abrirIDB();
+      if (!db || !db.objectStoreNames.contains(IDB_STORE)) return;
+      try {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).delete(IDB_KEY);
+      } catch {}
+    }
+
     function setSesion(token, usuario) {
       localStorage.setItem(TOKEN_KEY, token);
       localStorage.setItem(USER_KEY, JSON.stringify(usuario));
       USER = usuario;
+      guardarTokenEnIDB(token); // 🩹 PATCH
     }
 
     function limpiarSesion() {
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(USER_KEY);
       USER = null;
+      borrarTokenDeIDB(); // 🩹 PATCH
     }
 
     function mostrarLogin() {
@@ -431,7 +488,6 @@
       return `${dias[fecha.getDay()]} ${String(d).padStart(2,'0')}/${String(m).padStart(2,'0')}/${y}`;
     }
 
-    // ARREGLO DEL TOAST
     function mostrarToast(mensaje, tipo = 'success') {
       const toast = document.getElementById('toast');
       if (!toast) return;
@@ -639,7 +695,7 @@
       $('#user-display').textContent = `Hola, ${USER.nombre}`;
       await cargarConfiguracionPWA();
       await cargarGuaguas();
-      inicializarPush(); // <-- AQUÍ SE LLAMA LA SUSCRIPCIÓN PUSH
+      inicializarPush(); // 🩹 se mantiene: se llama tras login con token válido
     }
 
     async function cargarGuaguas() {
@@ -906,6 +962,8 @@
         mostrarToast(`¡Reserva exitosa! Código: ${data.codigo}`);
         cerrarModal();
         await cargarGuaguas();
+        // 🩹 refrescamos notificaciones in-app por si acaso
+        cargarNotificacionesCliente();
       } catch (error) {
         if (error.message !== 'Sesión expirada') mostrarToast(error.message, 'error');
       } finally {
@@ -1047,6 +1105,36 @@
     });
 
     // ==========================================
+    // 🩹 PATCH: NOTIFICACIONES IN-APP (CLIENTE)
+    // ==========================================
+    let NOTIFS_CLIENTE_VISTAS = new Set();
+
+    async function cargarNotificacionesCliente() {
+      try {
+        const res = await apiFetch('/api/notificaciones');
+        if (!res.ok) return;
+        const lista = await res.json();
+        // El servidor filtra por gestor, pero para cliente el servidor devuelve
+        // las notificaciones que le corresponden (por email). Si no, filtramos aquí.
+        const mias = (Array.isArray(lista) ? lista : []).filter(n =>
+          !n.email || norm(n.email) === norm(USER?.email)
+        );
+
+        const noLeidas = mias.filter(n => !n.leida);
+        const nuevas = noLeidas.filter(n => !NOTIFS_CLIENTE_VISTAS.has(n.id));
+
+        if (nuevas.length > 0) {
+          nuevas.forEach(n => {
+            NOTIFS_CLIENTE_VISTAS.add(n.id);
+            mostrarToast(n.mensaje || 'Tienes una nueva notificación');
+          });
+        }
+      } catch { /* silencioso */ }
+    }
+
+    function norm(s) { return String(s || '').trim().toLowerCase(); }
+
+    // ==========================================
     // PUSH NOTIFICATIONS (CLIENTE)
     // ==========================================
     function urlBase64ToUint8Array(base64String) {
@@ -1058,7 +1146,25 @@
       return outputArray;
     }
 
-    async function inicializarPush() {
+    // 🩹 PATCH: banner de activación
+    function mostrarBannerPush() {
+      const banner = $('#banner-push');
+      if (banner) banner.classList.add('show');
+    }
+    function ocultarBannerPush() {
+      const banner = $('#banner-push');
+      if (banner) banner.classList.remove('show');
+    }
+    $('#banner-push-cerrar')?.addEventListener('click', () => {
+      ocultarBannerPush();
+      localStorage.setItem('vp_push_banner_cerrado', '1');
+    });
+    $('#banner-push-activar')?.addEventListener('click', async () => {
+      await inicializarPush(true);
+      ocultarBannerPush();
+    });
+
+    async function inicializarPush(forzar = false) {
       if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
         console.warn('Push no soportado');
         return;
@@ -1067,9 +1173,19 @@
         const reg = await navigator.serviceWorker.ready;
         let subscription = await reg.pushManager.getSubscription();
 
-        if (!subscription) {
-          const permiso = await Notification.requestPermission();
-          if (permiso !== 'granted') return;
+        if (!subscription || forzar) {
+          // 🩹 PATCH: si permiso denegado, mostramos banner (no insistimos)
+          if (Notification.permission === 'denied') {
+            if (localStorage.getItem('vp_push_banner_cerrado') !== '1') mostrarBannerPush();
+            return;
+          }
+          if (Notification.permission === 'default') {
+            const permiso = await Notification.requestPermission();
+            if (permiso !== 'granted') {
+              if (localStorage.getItem('vp_push_banner_cerrado') !== '1') mostrarBannerPush();
+              return;
+            }
+          }
 
           const resKey = await fetch('/api/push/vapid-public-key');
           const { publicKey } = await resKey.json();
@@ -1086,10 +1202,12 @@
           body: JSON.stringify({ subscription })
         });
         console.log('✅ Push asegurado en cliente');
+        ocultarBannerPush();
       } catch (err) {
         console.error('Error al suscribirse a Push:', err);
       }
     }
+    window.inicializarPush = inicializarPush;
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -1105,6 +1223,14 @@
             };
           }
         }).catch(err => console.warn('SW no registrado:', err));
+      });
+
+      // 🩹 PATCH: mensaje del SW para forzar re-suscripción si el SW detecta huérfana
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event.data && event.data.type === 'PUSH_RESUBSCRIBED_ORPHAN') {
+          // El SW guardó la nueva suscripción sin sesión; reintentamos asociarla
+          if (getToken()) inicializarPush(false);
+        }
       });
     }
   </script>
