@@ -366,7 +366,7 @@
     "codigoReserva": "VP-S3T5KH",
     "id": "1796394810671",
     "fecha": "2026-12-04T14:33:30.671Z",
-    "leida": false,
+    "leida": true,
     "informada": false,
     "gestorId": null
   }
