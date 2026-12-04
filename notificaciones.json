@@ -189,5 +189,17 @@
     "fecha": "2026-12-04T00:10:45.112Z",
     "leida": false,
     "informada": false
+  },
+  {
+    "id": "1796344765807_notif",
+    "tipo": "nueva_reserva",
+    "mensaje": "🚌 Nueva reserva: Gricel reservó 1 asiento(s) para La Habana → Puerto Padre (2026-12-03).",
+    "cliente": "Gricel",
+    "email": "dgrisel940@gmail.com",
+    "gestorId": "1796225021568",
+    "codigoReserva": "VP-85TCKW",
+    "fecha": "2026-12-04T00:39:25.807Z",
+    "leida": false,
+    "informada": false
   }
 ]
