@@ -225,5 +225,17 @@
     "fecha": "2026-12-04T00:40:35.718Z",
     "leida": false,
     "informada": false
+  },
+  {
+    "tipo": "info",
+    "mensaje": "Reserva VP-WDFH51 marcada como confirmada.",
+    "cliente": "Gricel",
+    "email": "dgrisel940@gmail.com",
+    "codigoReserva": "VP-WDFH51",
+    "id": "1796344880118",
+    "fecha": "2026-12-04T00:41:20.118Z",
+    "leida": false,
+    "informada": false,
+    "gestorId": null
   }
 ]
