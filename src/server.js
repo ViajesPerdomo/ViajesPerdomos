@@ -237,39 +237,162 @@ async function guardarJSON(nombreArchivo, contenidoJSON, shaExistente = null) {
 // ==========================================
 // LÓGICA DE ENVÍO DE NOTIFICACIONES PUSH
 // ==========================================
-async function enviarPushAUsuarios(usuariosIds, titulo, cuerpo, url) {
-  if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) return;
-  try {
-    const data = await leerJSON('suscripciones', true);
-    let lista = data ? data.data : [];
-    if (!lista.length) return;
 
-    let huboCambios = false;
+const PUSH_MAX_REINTENTOS = 3;
+const PUSH_BACKOFF_BASE_MS = 500;
+
+function suscripcionValida(sub) {
+  return !!(
+    sub &&
+    typeof sub.endpoint === 'string' &&
+    sub.endpoint.startsWith('https://') &&
+    sub.keys &&
+    typeof sub.keys.p256dh === 'string' &&
+    typeof sub.keys.auth === 'string'
+  );
+}
+
+function logPush(evento, data) {
+  try {
+    console.log(JSON.stringify({ ts: new Date().toISOString(), canal: 'push', evento, ...data }));
+  } catch { /* noop */ }
+}
+
+const dormir = (ms) => new Promise(r => setTimeout(r, ms));
+
+// Elimina suscripciones muertas de forma idempotente POR ENDPOINT.
+// Relee el estado fresco para no pisar suscripciones nuevas (evita la race condition del sha).
+async function eliminarSuscripcionesPorEndpoint(endpointsMuertos) {
+  if (!endpointsMuertos.size) return;
+  for (let intento = 0; intento < 3; intento++) {
+    try {
+      const actual = await leerJSON('suscripciones', true);
+      const lista = actual ? actual.data : [];
+      const filtrada = lista.filter(s => !endpointsMuertos.has(s.subscription?.endpoint));
+      if (filtrada.length === lista.length) return; // nada que borrar
+      await guardarJSON('suscripciones', filtrada, actual?.sha);
+      logPush('suscripciones_limpiadas', { eliminadas: lista.length - filtrada.length });
+      return;
+    } catch (e) {
+      logPush('error_limpieza_suscripciones', { intento, error: e.message });
+      await dormir(PUSH_BACKOFF_BASE_MS * (intento + 1));
+    }
+  }
+}
+
+async function enviarPushAUsuarios(usuariosIds, titulo, cuerpo, url, opciones = {}) {
+  if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) {
+    logPush('omitido_sin_vapid', { destinatarios: usuariosIds.length });
+    return { enviados: 0, fallidos: 0, eliminadas: 0 };
+  }
+  const idsSet = new Set((usuariosIds || []).filter(Boolean).map(String));
+  if (!idsSet.size) return { enviados: 0, fallidos: 0, eliminadas: 0 };
+
+  let enviados = 0, fallidos = 0;
+  const endpointsMuertos = new Set();
+
+  try {
+    const data = await leerJSON('suscripciones', opciones.forzarRecarga !== false);
+    const lista = data ? data.data : [];
+    if (!lista.length) {
+      logPush('sin_suscripciones', { destinatarios: idsSet.size });
+      return { enviados: 0, fallidos: 0, eliminadas: 0 };
+    }
+
     const payload = JSON.stringify({ title: titulo, body: cuerpo, url: url || '/' });
 
-    for (const uid of usuariosIds) {
+    for (const uid of idsSet) {
       const subsDelUsuario = lista.filter(s => String(s.userId) === String(uid));
-      
+
       for (const sub of subsDelUsuario) {
-        try {
-          await webpush.sendNotification(sub.subscription, payload);
-        } catch (error) {
-          if (error.statusCode === 410 || error.statusCode === 404) {
-            sub._eliminar = true;
-            huboCambios = true;
-          } else {
-            console.error('Error enviando push:', error.message);
+        if (!suscripcionValida(sub.subscription)) {
+          if (sub.subscription?.endpoint) endpointsMuertos.add(sub.subscription.endpoint);
+          fallidos++;
+          logPush('suscripcion_invalida', { userId: uid });
+          continue;
+        }
+
+        let enviado = false;
+
+        for (let intento = 0; intento < PUSH_MAX_REINTENTOS; intento++) {
+          try {
+            await webpush.sendNotification(sub.subscription, payload);
+            enviado = true;
+            enviados++;
+            logPush('enviado', { userId: uid, intento });
+            break;
+          } catch (error) {
+            const status = error?.statusCode;
+
+            if (status === 404 || status === 410) {
+              endpointsMuertos.add(sub.subscription.endpoint);
+              logPush('suscripcion_muerta', { userId: uid, status });
+              break;
+            }
+
+            if (status === 401 || status === 403) {
+              logPush('error_vapid', { userId: uid, status, mensaje: error.message });
+              break;
+            }
+
+            if (status === 413) {
+              logPush('payload_demasiado_grande', { userId: uid });
+              break;
+            }
+
+            const reintentable = status === 429 || !status || status >= 500;
+            if (reintentable && intento < PUSH_MAX_REINTENTOS - 1) {
+              const espera = PUSH_BACKOFF_BASE_MS * Math.pow(2, intento);
+              logPush('reintento', { userId: uid, status, espera });
+              await dormir(espera);
+              continue;
+            }
+
+            logPush('fallo_definitivo', { userId: uid, status, mensaje: error.message });
+            break;
           }
         }
+
+        if (!enviado) fallidos++;
       }
     }
+  } catch (e) {
+    logPush('error_general', { error: e.message });
+  }
 
-    if (huboCambios) {
-      lista = lista.filter(s => !s._eliminar);
-      await guardarJSON('suscripciones', lista, data?.sha);
+  if (endpointsMuertos.size) {
+    await eliminarSuscripcionesPorEndpoint(endpointsMuertos);
+  }
+
+  return { enviados, fallidos, eliminadas: endpointsMuertos.size };
+}
+
+// Helper: IDs de admins (para notificar a administración)
+async function idsAdmins() {
+  try {
+    const data = await leerJSON('credenciales');
+    return (data?.data || [])
+      .filter(c => normalizarRol(c.rol) === 'admin')
+      .map(c => String(c.id));
+  } catch { return []; }
+}
+
+// Notifica a los clientes con reservas activas en una guagua concreta
+async function notificarClientesDeGuagua(placa, titulo, cuerpo) {
+  try {
+    const reservasData = await leerJSON('reservas');
+    const reservas = reservasData?.data || [];
+    const emails = new Set(
+      reservas
+        .filter(r => String(r.guaguaId) === String(placa) && ['pendiente', 'confirmada'].includes(r.estado))
+        .map(r => norm(r.email))
+        .filter(Boolean)
+    );
+    if (emails.size) {
+      await enviarPushAUsuarios([...emails], titulo, cuerpo, '/');
     }
   } catch (e) {
-    console.error('Error general en enviarPushAUsuarios:', e);
+    logPush('error_notificar_clientes_guagua', { placa, error: e.message });
   }
 }
 
@@ -390,7 +513,9 @@ app.get('/api/push/vapid-public-key', (req, res) => {
 app.post('/api/push/subscribe', requireAuth, async (req, res) => {
   try {
     const { subscription } = req.body;
-    if (!subscription || !subscription.endpoint) return res.status(400).json({ error: 'Suscripción inválida' });
+    if (!suscripcionValida(subscription)) {
+      return res.status(400).json({ error: 'Suscripción inválida (endpoint o keys faltantes)' });
+    }
 
     const actual = await leerJSON('suscripciones', true);
     const lista = actual ? actual.data : [];
@@ -401,18 +526,20 @@ app.post('/api/push/subscribe', requireAuth, async (req, res) => {
       userId = norm(req.sesion.email);
     }
 
-    const filtrada = lista.filter(s => s.subscription.endpoint !== subscription.endpoint);
-    
+    // Deduplicar por endpoint (un endpoint = un dispositivo = un usuario activo)
+    const filtrada = lista.filter(s => s.subscription?.endpoint !== subscription.endpoint);
+
     filtrada.push({
-      userId: userId,
+      userId,
       rol: req.sesion.rol,
-      subscription: subscription,
+      subscription,
       fecha: new Date().toISOString()
     });
 
     await guardarJSON('suscripciones', filtrada, sha);
     res.status(201).json({ ok: true });
   } catch (e) {
+    logPush('error_subscribe', { error: e.message });
     res.status(500).json({ error: 'Error al guardar suscripción' });
   }
 });
@@ -424,7 +551,7 @@ app.post('/api/push/unsubscribe', requireAuth, async (req, res) => {
 
     const actual = await leerJSON('suscripciones', true);
     const lista = actual ? actual.data : [];
-    const filtrada = lista.filter(s => s.subscription.endpoint !== endpoint);
+    const filtrada = lista.filter(s => s.subscription?.endpoint !== endpoint);
 
     await guardarJSON('suscripciones', filtrada, actual?.sha);
     res.json({ ok: true });
@@ -694,10 +821,24 @@ app.put('/api/guaguas/:placa', requireAuth, requirePermiso('guaguas.editar'), as
     let lista = migrarGuaguasSiNecesario(actual ? actual.data : []).lista;
     const idx = lista.findIndex(g => g.placa === req.params.placa || g.id === req.params.placa);
     if (idx === -1) return res.status(404).json({ error: 'No encontrada' });
+
+    const estadoAnterior = lista[idx].estado;
+
     ['origen', 'destino', 'precio', 'moneda', 'salida', 'duracion', 'asientos', 'estado', 'motivoTaller', 'imagen'].forEach(c => {
       if (req.body[c] != null) lista[idx][c] = req.body[c];
     });
     await guardarJSON('guaguas', lista, actual?.sha);
+
+    // --- AVISAR A CLIENTES CON RESERVAS ACTIVAS SI ENTRA A TALLER ---
+    const estadoNuevo = lista[idx].estado;
+    if (estadoNuevo === 'taller' && estadoAnterior !== 'taller') {
+      await notificarClientesDeGuagua(
+        lista[idx].placa,
+        'Guagua en taller 🛠️',
+        `La guagua de tu ruta ${lista[idx].origen} → ${lista[idx].destino} entró en taller. Te contactaremos para reprogramar.`
+      );
+    }
+
     res.json(lista[idx]);
   } catch (error) { res.status(500).json({ error: 'Error al actualizar' }); }
 });
@@ -724,6 +865,14 @@ app.put('/api/guaguas/:placa/cambiar-placa', requireAuth, requirePermiso('guagua
         if (camb > 0) await guardarJSON('reservas', reservas, resData.sha);
       }
     } catch (e) { }
+
+    // --- AVISAR A CLIENTES CON RESERVAS AFECTADAS ---
+    await notificarClientesDeGuagua(
+      nuevaPlaca,
+      'Cambio de guagua',
+      `La guagua de tu reserva cambió de placa a ${nuevaPlaca}. Tu reserva sigue vigente.`
+    );
+
     res.json(lista[idx]);
   } catch (error) { res.status(500).json({ error: 'Error al cambiar placa' }); }
 });
@@ -802,9 +951,7 @@ app.post('/api/reservas', requireAuth, async (req, res) => {
     await guardarJSON('notificaciones', notifs, notifsData?.sha);
 
     // --- ENVIAR PUSH A ADMIN Y AL GESTOR ---
-    const credencialesData = await leerJSON('credenciales');
-    const admins = (credencialesData?.data || []).filter(c => normalizarRol(c.rol) === 'admin').map(c => String(c.id));
-    const destinatarios = [...admins];
+    const destinatarios = [...(await idsAdmins())];
     if (nuevaReserva.gestorId) destinatarios.push(String(nuevaReserva.gestorId));
 
     if (destinatarios.length > 0) {
@@ -829,7 +976,6 @@ app.put('/api/reservas/:id', requireAuth, async (req, res) => {
 
     // --- VALIDACIÓN DE PERMISOS ---
     if (req.sesion.rol === 'cliente') {
-      // Un cliente solo puede cancelar SU reserva
       if (norm(reservas[index].email) !== norm(req.sesion.email)) {
         return res.status(403).json({ error: 'Esta reserva no te pertenece' });
       }
@@ -837,11 +983,9 @@ app.put('/api/reservas/:id', requireAuth, async (req, res) => {
         return res.status(403).json({ error: 'Los clientes solo pueden cancelar sus reservas' });
       }
     } else {
-      // Admin, gestor y auditor usan los permisos normales
       if (!puedeRol(req.sesion.rol, 'reservas.gestionar')) {
         return res.status(403).json({ error: 'Sin permiso para gestionar reservas' });
       }
-      // Un gestor solo gestiona reservas de sus clientes
       if (req.sesion.rol === 'gestor' && String(reservas[index].gestorId) !== String(req.sesion.id)) {
         return res.status(403).json({ error: 'Esta reserva no pertenece a tus clientes' });
       }
@@ -859,9 +1003,9 @@ app.put('/api/reservas/:id', requireAuth, async (req, res) => {
         const gIndex = guaguas.findIndex(g => g.placa === reservas[index].guaguaId || g.id === reservas[index].guaguaId);
         if (gIndex !== -1) {
           const fechaObj = guaguas[gIndex].fechas.find(f => f.fecha === reservas[index].fechaViaje);
-          if (fechaObj) { 
-            fechaObj.asientosDisp = (fechaObj.asientosDisp ?? 0) + Number(reservas[index].cantidad || 0); 
-            await guardarJSON('guaguas', guaguas, guaguasData.sha); 
+          if (fechaObj) {
+            fechaObj.asientosDisp = (fechaObj.asientosDisp ?? 0) + Number(reservas[index].cantidad || 0);
+            await guardarJSON('guaguas', guaguas, guaguasData.sha);
           }
         }
       }
@@ -870,21 +1014,39 @@ app.put('/api/reservas/:id', requireAuth, async (req, res) => {
     reservas[index] = { ...reservas[index], ...req.body };
     await guardarJSON('reservas', reservas, reservasData.sha);
 
-    // --- ENVIAR PUSH AL CLIENTE (Si el cambio lo hizo un admin o gestor) ---
-    if (estadoAnterior !== estadoNuevo && req.sesion.rol !== 'cliente') {
+    // --- PUSH SEGÚN QUIÉN HIZO EL CAMBIO ---
+    if (estadoAnterior !== estadoNuevo) {
       const mensajes = {
         confirmada: 'ha sido ACEPTADA ✅',
         cancelada: 'ha sido CANCELADA ❌',
         cancelada_admin: 'ha sido CANCELADA por el administrador ❌',
-        rechazada: 'ha sido RECHAZADA ⚠️'
+        rechazada: 'ha sido RECHAZADA ⚠️',
+        completada: 'ha sido COMPLETADA ✔️'
       };
       const accion = mensajes[estadoNuevo] || `cambió a ${estadoNuevo}`;
-      await enviarPushAUsuarios(
-        [norm(reservas[index].email)],
-        'Actualización de Reserva',
-        `Tu reserva ${reservas[index].codigo} ${accion}.`,
-        '/'
-      );
+      const reserva = reservas[index];
+
+      if (req.sesion.rol === 'cliente') {
+        // El cliente canceló: avisar a admins + gestor de la reserva
+        const destinatarios = [...(await idsAdmins())];
+        if (reserva.gestorId) destinatarios.push(String(reserva.gestorId));
+        if (destinatarios.length) {
+          await enviarPushAUsuarios(
+            destinatarios,
+            'Reserva cancelada por el cliente',
+            `${reserva.nombre} canceló la reserva ${reserva.codigo} (${reserva.cantidad} asiento(s), ${reserva.fechaViaje}).`,
+            '/'
+          );
+        }
+      } else {
+        // Admin/gestor cambió el estado: avisar al cliente
+        await enviarPushAUsuarios(
+          [norm(reserva.email)],
+          'Actualización de Reserva',
+          `Tu reserva ${reserva.codigo} ${accion}.`,
+          '/'
+        );
+      }
     }
 
     res.json(reservas[index]);
@@ -912,6 +1074,17 @@ app.delete('/api/reservas/:id', requireAuth, requirePermiso('reservas.eliminar')
     }
 
     await guardarJSON('reservas', reservas.filter(r => r.id !== req.params.id), reservasData.sha);
+
+    // --- AVISAR AL CLIENTE DE LA ELIMINACIÓN ---
+    if (reserva.email) {
+      await enviarPushAUsuarios(
+        [norm(reserva.email)],
+        'Reserva eliminada',
+        `Tu reserva ${reserva.codigo || reserva.id} fue eliminada por administración.`,
+        '/'
+      );
+    }
+
     res.json({ ok: true });
   } catch (error) { res.status(500).json({ error: 'Error al eliminar' }); }
 });
@@ -942,10 +1115,47 @@ app.get('/api/notificaciones', requireAuth, requirePermiso('notificaciones.ver')
 });
 
 app.post('/api/notificaciones', requireAuth, requirePermiso('notificaciones.marcar'), async (req, res) => {
-  const actual = await leerJSON('notificaciones', true);
-  const lista = actual ? actual.data : [];
-  const nueva = { ...req.body, id: Date.now().toString(), fecha: new Date().toISOString(), leida: false, informada: false, gestorId: req.sesion.rol === 'gestor' ? String(req.sesion.id) : (req.body.gestorId || null) };
-  lista.push(nueva); await guardarJSON('notificaciones', lista, actual?.sha); res.status(201).json(nueva);
+  try {
+    const actual = await leerJSON('notificaciones', true);
+    const lista = actual ? actual.data : [];
+
+    const gestorId = req.sesion.rol === 'gestor'
+      ? String(req.sesion.id)
+      : (req.body.gestorId || null);
+
+    const nueva = {
+      ...req.body,
+      id: Date.now().toString(),
+      fecha: new Date().toISOString(),
+      leida: false,
+      informada: false,
+      gestorId
+    };
+    lista.push(nueva);
+    await guardarJSON('notificaciones', lista, actual?.sha);
+
+    // --- PUSH AL DESTINATARIO LÓGICO ---
+    const destinatarios = new Set();
+
+    if (req.body.email) destinatarios.add(norm(req.body.email));
+    if (gestorId) destinatarios.add(String(gestorId));
+    if (req.body.paraAdmins) {
+      for (const id of await idsAdmins()) destinatarios.add(id);
+    }
+
+    if (destinatarios.size) {
+      await enviarPushAUsuarios(
+        [...destinatarios],
+        req.body.titulo || 'Notificación',
+        req.body.mensaje || 'Tienes una nueva notificación.',
+        req.body.url || '/'
+      );
+    }
+
+    res.status(201).json(nueva);
+  } catch (e) {
+    res.status(500).json({ error: 'Error al crear notificación' });
+  }
 });
 
 app.put('/api/notificaciones/:id', requireAuth, requirePermiso('notificaciones.marcar'), async (req, res) => {
@@ -959,7 +1169,11 @@ app.put('/api/notificaciones/:id', requireAuth, requirePermiso('notificaciones.m
 
 app.delete('/api/notificaciones/:id', requireAuth, requirePermiso('notificaciones.marcar'), async (req, res) => {
   const actual = await leerJSON('notificaciones', true);
-  await guardarJSON('notificaciones', (actual ? actual.data.filter(n => n.id !== req.params.id) : []), actual?.sha);
+  const lista = actual ? actual.data : [];
+  const index = lista.findIndex(n => n.id === req.params.id);
+  if (index === -1) return res.status(404).json({ error: 'No encontrada' });
+  if (req.sesion.rol === 'gestor' && String(lista[index].gestorId) !== String(req.sesion.id)) return res.status(403).json({ error: 'Notificación ajena' });
+  await guardarJSON('notificaciones', lista.filter(n => n.id !== req.params.id), actual?.sha);
   res.json({ ok: true });
 });
 
