@@ -1,16 +1,17 @@
 // ==========================================
 // SERVICE WORKER — Viajes Perdomo
-// Versión: v7 (Web Push con tag único)
+// Versión: v8 (Web Push + pushsubscriptionchange + click robusto)
 // ==========================================
-const CACHE_NAME = 'vp-cache-v7';
+const CACHE_NAME = 'vp-cache-v8';
 const SHELL = ['/', '/index.html', '/cliente.html', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
+  // 🩹 allSettled: si un recurso falla, no rompe todo el precache
   e.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(c => c.addAll(SHELL))
-      .catch(() => {})
+    caches.open(CACHE_NAME).then(c =>
+      Promise.allSettled(SHELL.map(url => c.add(url)))
+    ).catch(() => {})
   );
 });
 
@@ -62,25 +63,25 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (event) => {
   let data = {};
   if (event.data) {
-    try { 
-      data = event.data.json(); 
-    } catch (e) { 
-      data = { title: 'Viajes Perdomo', body: event.data.text() }; 
+    try {
+      data = event.data.json();
+    } catch (e) {
+      data = { title: 'Viajes Perdomo', body: event.data.text() };
     }
   }
 
   const titulo = data.title || 'Viajes Perdomo';
-  
+
   const opciones = {
     body: data.body || 'Tienes una nueva notificación.',
-    icon: data.icon || '/icon-192.png', 
+    icon: data.icon || '/icon-192.png',
     badge: data.badge || '/badge-72.png',
-    // 🔥 EL TAG ÚNICO: Evita que Android oculte las notificaciones nuevas
-    tag: data.tag || 'vp-notif-' + Date.now(), 
+    // 🩹 Si el servidor envía tag, se respeta (permite agrupar); si no, único.
+    tag: data.tag || ('vp-notif-' + Date.now()),
     renotify: true,
-    data: { 
-      url: data.url || '/cliente.html', 
-      timestamp: Date.now() 
+    data: {
+      url: data.url || '/cliente.html',
+      timestamp: Date.now()
     },
     vibrate: [200, 100, 200],
     requireInteraction: false,
@@ -90,13 +91,12 @@ self.addEventListener('push', (event) => {
   event.waitUntil(self.registration.showNotification(titulo, opciones));
 });
 
-// ✅ CLIC EN NOTIFICACIÓN (Redirección inteligente)
+// ✅ CLIC EN NOTIFICACIÓN (Redirección inteligente y robusta)
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  
-  // Aseguramos que siempre haya una URL válida
-  let urlDestino = event.notification.data && event.notification.data.url 
-    ? event.notification.data.url 
+
+  let urlDestino = event.notification.data && event.notification.data.url
+    ? event.notification.data.url
     : '/cliente.html';
 
   event.waitUntil(
@@ -106,7 +106,8 @@ self.addEventListener('notificationclick', (event) => {
         if ('focus' in client) {
           client.focus();
           if ('navigate' in client) {
-            return client.navigate(urlDestino);
+            // 🩹 catch por si navigate rechaza (cross-origin, standalone, etc.)
+            return client.navigate(urlDestino).catch(() => clients.openWindow(urlDestino));
           }
           return clients.openWindow(urlDestino);
         }
@@ -121,6 +122,57 @@ self.addEventListener('notificationclick', (event) => {
 
 self.addEventListener('notificationclose', (event) => {
   // Opcional: Telemetría de notificaciones ignoradas
+});
+
+// 🩹 PATCH: re-suscripción automática cuando el navegador rota la suscripción.
+// El SW no tiene acceso al token de sesión; lo intentamos recuperar de IndexedDB
+// (si el frontend lo guarda ahí) o de una cookie. Si no hay token, enviamos la
+// nueva suscripción como "huérfana" para que el servidor no la pierda.
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil((async () => {
+    try {
+      const oldSub = event.oldSubscription;
+      const opciones = (oldSub && oldSub.options) || { userVisibleOnly: true };
+
+      const nuevaSub = await self.registration.pushManager.subscribe(opciones);
+
+      // Intentamos recuperar token de IndexedDB (si el frontend lo guardó con clave 'vp_token')
+      let token = null;
+      try {
+        token = await new Promise((resolve) => {
+          const req = indexedDB.open('vp-auth', 1);
+          req.onupgradeneeded = () => { try { req.result.createObjectStore('kv'); } catch {} };
+          req.onsuccess = () => {
+            try {
+              const db = req.result;
+              if (!db.objectStoreNames.contains('kv')) return resolve(null);
+              const tx = db.transaction('kv', 'readonly');
+              const get = tx.objectStore('kv').get('token');
+              get.onsuccess = () => resolve(get.result || null);
+              get.onerror = () => resolve(null);
+            } catch { resolve(null); }
+          };
+          req.onerror = () => resolve(null);
+        });
+      } catch { token = null; }
+
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      await fetch('/api/push/resubscribe', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          subscription: nuevaSub.toJSON(),
+          oldEndpoint: oldSub ? oldSub.endpoint : null,
+          token: token || undefined
+        })
+      });
+    } catch (err) {
+      // Silencioso: si falla, el servidor limpiará el endpoint muerto en el próximo envío
+      console.warn('[SW] pushsubscriptionchange falló:', err);
+    }
+  })());
 });
 
 self.addEventListener('message', (event) => {
