@@ -333,5 +333,17 @@
     "fecha": "2026-12-04T13:39:33.910Z",
     "leida": false,
     "informada": false
+  },
+  {
+    "tipo": "info",
+    "mensaje": "Reserva VP-Z0H3E7 marcada como confirmada.",
+    "cliente": "Gricel",
+    "email": "dgrisel940@gmail.com",
+    "codigoReserva": "VP-Z0H3E7",
+    "id": "1796391605191",
+    "fecha": "2026-12-04T13:40:05.191Z",
+    "leida": false,
+    "informada": false,
+    "gestorId": null
   }
 ]
