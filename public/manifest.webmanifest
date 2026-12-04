@@ -1,7 +1,7 @@
 {
   "id": "/",
   "name": "Viajes Perdomo",
-  "short_name": "Perdomo",
+  "short_name": "Viajes Perdomo",
   "description": "Reserva tus pasajes de ómnibus interprovinciales en Cuba de forma rápida y segura.",
   "lang": "es",
   "dir": "ltr",
@@ -69,14 +69,14 @@
       "short_name": "Reservas",
       "description": "Ver mis reservas activas",
       "url": "/cliente.html#reservas",
-      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Buscar Viajes",
       "short_name": "Buscar",
       "description": "Buscar rutas disponibles",
       "url": "/cliente.html#home",
-      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }
