@@ -1,7 +1,8 @@
 // ==========================================================
 // admin.js — Panel Viajes Perdomo
 // Versión corregida: aislamiento, toast, validaciones,
-// delegación de eventos, polling no intrusivo, imágenes.
+// delegación de eventos, polling no intrusivo, imágenes,
+// push con IDB y sin doble push.
 // ==========================================================
 
 // ---------- Estado global ----------
@@ -13,7 +14,10 @@ let CURRENT_USER = null, PWA_CONFIG = {}, html5QrCode = null, reservaEscaneadaAc
 let audioCtx, audioInterval = null, pollingInterval = null, notifPollingInterval = null;
 let fotoGuaguaBase64 = null;
 
-// Cache de la última carga buena por recurso (para no borrar datos si falla un fetch)
+// 🩹 PATCH: set de notificaciones ya vistas para sonar solo con nuevas
+let NOTIFS_VISTAS = new Set();
+
+// Cache de la última carga buena por recurso
 const ULTIMO_BUENO = {
   guaguas: [], reservas: [], credenciales: [], usuarios: [], valoraciones: [],
   origenes: [], destinos: [], choferes: [], notificaciones: [], config: {}
@@ -29,6 +33,40 @@ const norm = (s) => String(s || '').trim().toLowerCase();
 const TOKEN_KEY = 'vp_admin_token';
 const USER_KEY  = 'vp_admin_user';
 
+// 🩹 PATCH: IndexedDB para que el SW pueda autenticar pushsubscriptionchange
+const IDB_NAME = 'vp-auth';
+const IDB_STORE = 'kv';
+const IDB_KEY = 'token';
+
+function abrirIDB() {
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => { try { req.result.createObjectStore(IDB_STORE); } catch {} };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch { resolve(null); }
+  });
+}
+
+async function guardarTokenEnIDB(token) {
+  const db = await abrirIDB();
+  if (!db || !db.objectStoreNames.contains(IDB_STORE)) return;
+  try {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).put(token, IDB_KEY);
+  } catch {}
+}
+
+async function borrarTokenDeIDB() {
+  const db = await abrirIDB();
+  if (!db || !db.objectStoreNames.contains(IDB_STORE)) return;
+  try {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).delete(IDB_KEY);
+  } catch {}
+}
+
 function getToken() { return sessionStorage.getItem(TOKEN_KEY); }
 
 function setSesion(token, usuario) {
@@ -37,6 +75,7 @@ function setSesion(token, usuario) {
   sessionStorage.setItem(TOKEN_KEY, token);
   sessionStorage.setItem(USER_KEY, JSON.stringify(usuario));
   CURRENT_USER = usuario;
+  guardarTokenEnIDB(token); // 🩹 PATCH
 }
 
 function limpiarSesion() {
@@ -50,7 +89,9 @@ function limpiarSesion() {
   CHOFERES = []; ORIGENES = []; DESTINOS = [];
   PWA_CONFIG = {};
   reservaEscaneadaActual = null;
+  NOTIFS_VISTAS = new Set();
   Object.keys(ULTIMO_BUENO).forEach(k => { ULTIMO_BUENO[k] = Array.isArray(ULTIMO_BUENO[k]) ? [] : {}; });
+  borrarTokenDeIDB(); // 🩹 PATCH
 }
 
 async function apiFetch(url, opts = {}) {
@@ -79,13 +120,12 @@ function mostrarApp() {
 }
 
 // ==========================================================
-// TOAST (delegado al HTML; fallback por si no está)
+// TOAST
 // ==========================================================
 function toast(msg, tipo = 'success', duracion = 3500) {
   if (typeof window.mostrarToast === 'function') {
     window.mostrarToast(msg, tipo, duracion);
   } else {
-    // Fallback mínimo si el HTML no define mostrarToast
     console.log(`[${tipo}] ${msg}`);
   }
 }
@@ -109,6 +149,15 @@ function formatFecha(str) {
   return `${dias[fecha.getDay()]} ${String(d).padStart(2,'0')}/${String(m).padStart(2,'0')}/${y}`;
 }
 
+function formatFechaHora(isoStr) {
+  if (!isoStr) return '';
+  try {
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  } catch { return ''; }
+}
+
 function escapeHtml(str) {
   if (str == null) return '';
   return String(str)
@@ -119,7 +168,6 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-// Para usar en atributos onclick con strings: escapa comillas simples y barras
 function escapeAttr(str) {
   return String(str == null ? '' : str)
     .replace(/\\/g, '\\\\')
@@ -130,7 +178,7 @@ function escapeAttr(str) {
 }
 
 // ==========================================================
-// AISLAMIENTO POR GESTOR (defensa en profundidad)
+// AISLAMIENTO POR GESTOR
 // ==========================================================
 function esGestor() {
   return !!(CURRENT_USER && CURRENT_USER.rol === 'gestor' && CURRENT_USER.id);
@@ -140,7 +188,7 @@ function esPropio(obj) {
   if (!esGestor()) return true;
   if (!obj) return false;
   const gid = obj.gestorId;
-  if (!gid) return false; // sin gestor => no es del gestor
+  if (!gid) return false;
   return String(gid) === String(CURRENT_USER.id);
 }
 
@@ -162,7 +210,6 @@ function descartarAjenos() {
   RESERVAS       = filtrar(RESERVAS, 'reservas');
   NOTIFICACIONES = filtrar(NOTIFICACIONES, 'notificaciones');
   VALORACIONES   = filtrar(VALORACIONES, 'valoraciones');
-  // Credenciales: solo las que pertenecen al gestor (o sin gestorId si es admin)
   CREDENCIALES   = CREDENCIALES.filter(c => !c.gestorId || String(c.gestorId) === miId);
 }
 
@@ -172,7 +219,6 @@ function descartarAjenos() {
 function agruparGuaguas() {
   if (!GUAGUAS || GUAGUAS.length === 0) { GUAGUAS_AGRUPADAS = []; return; }
 
-  // Caso 1: el backend ya devuelve agrupado (cada elemento con fechas[])
   const todasConFechas = GUAGUAS.every(g => Array.isArray(g.fechas));
   if (todasConFechas) {
     GUAGUAS_AGRUPADAS = GUAGUAS.map(g => ({
@@ -184,7 +230,6 @@ function agruparGuaguas() {
     return;
   }
 
-  // Caso 2: filas planas (una por fecha)
   const mapa = new Map();
   for (const fila of GUAGUAS) {
     const placa = fila.placa || fila.id;
@@ -221,7 +266,7 @@ function iniciarAudio() {
   try {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-  } catch { /* AudioContext no disponible */ }
+  } catch { /* noop */ }
 }
 
 function reproducirSonido() {
@@ -236,11 +281,20 @@ function reproducirSonido() {
     gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
     osc.start(); osc.stop(audioCtx.currentTime + 0.5);
-  } catch { /* ignorar */ }
+  } catch { /* noop */ }
 }
 
+// 🩹 PATCH: sonar solo cuando aparecen notificaciones NUEVAS no leídas
+// (eliminado el setInterval de audio cada 5 min indefinido)
 function chequearNotificaciones() {
   const noLeidas = NOTIFICACIONES.filter(n => !n.leida);
+  const nuevas = noLeidas.filter(n => !NOTIFS_VISTAS.has(n.id));
+
+  if (nuevas.length > 0) {
+    reproducirSonido();
+    nuevas.forEach(n => NOTIFS_VISTAS.add(n.id));
+  }
+
   const badge = $('#notif-badge');
   if (badge) {
     if (noLeidas.length > 0) {
@@ -250,16 +304,57 @@ function chequearNotificaciones() {
       badge.style.display = 'none';
     }
   }
-  if (noLeidas.length > 0) {
-    if (!audioInterval) {
-      reproducirSonido();
-      audioInterval = setInterval(reproducirSonido, 300000); // cada 5 min
+}
+
+// ==========================================================
+// PUSH NOTIFICATIONS (ADMIN)
+// ==========================================================
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - base64String.length % 4) % 4);
+  const base64 = (base64String + padding).replace(/\-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+  return outputArray;
+}
+
+// 🩹 PATCH A1: definición de inicializarPush para el admin
+async function inicializarPush(forzar = false) {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    console.warn('Push no soportado');
+    return;
+  }
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    let subscription = await reg.pushManager.getSubscription();
+
+    if (!subscription || forzar) {
+      if (Notification.permission === 'denied') return;
+      if (Notification.permission === 'default') {
+        const permiso = await Notification.requestPermission();
+        if (permiso !== 'granted') return;
+      }
+
+      const resKey = await fetch('/api/push/vapid-public-key');
+      const { publicKey } = await resKey.json();
+      if (!publicKey) return;
+
+      subscription = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey)
+      });
     }
-  } else if (audioInterval) {
-    clearInterval(audioInterval);
-    audioInterval = null;
+
+    await apiFetch('/api/push/subscribe', {
+      method: 'POST',
+      body: JSON.stringify({ subscription })
+    });
+    console.log('✅ Push asegurado en admin');
+  } catch (err) {
+    console.error('Error al suscribirse a Push (admin):', err);
   }
 }
+window.inicializarPush = inicializarPush;
 
 // ==========================================================
 // LOGIN / LOGOUT
@@ -298,7 +393,7 @@ async function iniciarPanel() {
   if (pollingInterval) clearInterval(pollingInterval);
   pollingInterval = setInterval(async () => {
     if (document.hidden) return;
-    if (hayModalAbierto()) return; // no refrescar mientras hay un modal
+    if (hayModalAbierto()) return;
     await cargarTodo();
   }, 30000);
 
@@ -307,7 +402,7 @@ async function iniciarPanel() {
 
   if (typeof aplicarPermisosUI === 'function') aplicarPermisosUI();
 
-  // Push: se dispara aquí, no con setInterval
+  // 🩹 PATCH A1: ahora sí existe inicializarPush
   if (typeof window.inicializarPush === 'function') {
     window.inicializarPush().catch(() => {});
   }
@@ -339,6 +434,18 @@ window.addEventListener('DOMContentLoaded', () => {
     mostrarLogin();
   }
 });
+
+// 🩹 PATCH: registrar SW + listener de mensajes
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(err => console.warn('SW no registrado:', err));
+  });
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    if (event.data && event.data.type === 'PUSH_RESUBSCRIBED_ORPHAN') {
+      if (getToken()) inicializarPush(false);
+    }
+  });
+}
 
 // ==========================================================
 // NAVEGACIÓN
@@ -376,7 +483,6 @@ $$('.nav-item').forEach(btn => {
   });
 });
 
-// Cierre de modales (delegado y por atributo)
 document.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-close-modal]');
   if (btn) {
@@ -395,7 +501,6 @@ async function fetchSafe(url, clave, fallback) {
   try {
     const res = await apiFetch(url);
     if (!res.ok) {
-      // 403/500: mantener último valor bueno
       return ULTIMO_BUENO[clave] ?? fallback;
     }
     const data = await res.json();
@@ -519,7 +624,6 @@ window.eliminarDestino = async (nombre) => {
   } catch (e) { if (e.message !== 'Sesión expirada') toast('Error de conexión', 'error'); }
 };
 
-// Delegación para botones de rutas
 document.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-accion]');
   if (!btn) return;
@@ -596,7 +700,6 @@ function renderReservas() {
   }).join('');
 }
 
-// Delegación para acciones de reservas
 document.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-accion]');
   if (!btn) return;
@@ -615,7 +718,6 @@ window.cambiarEstadoReserva = async (id, nuevoEstado) => {
   const reserva = RESERVAS.find(r => r.id === id);
   if (!reserva) return toast('Reserva no encontrada', 'error');
 
-  // Validación de transición
   const permitidas = {
     pendiente: ['confirmada', 'rechazada'],
     confirmada: ['cancelada_admin', 'completada']
@@ -637,7 +739,7 @@ window.cambiarEstadoReserva = async (id, nuevoEstado) => {
       return toast(err.error || 'Error al actualizar reserva', 'error');
     }
 
-    // Notificación (no bloquea el flujo si falla)
+    // 🩹 PATCH A5: sin email → evita doble push (el PUT /reservas ya envía push al cliente)
     try {
       await apiFetch('/api/notificaciones', {
         method: 'POST',
@@ -645,7 +747,6 @@ window.cambiarEstadoReserva = async (id, nuevoEstado) => {
           tipo: 'info',
           mensaje: `Reserva ${reserva.codigo} marcada como ${nuevoEstado}.`,
           cliente: reserva.nombre,
-          email: reserva.email,
           codigoReserva: reserva.codigo
         })
       });
@@ -661,13 +762,11 @@ window.cambiarEstadoReserva = async (id, nuevoEstado) => {
 window.abrirMotivo = (id, accion) => {
   if (typeof requirePermiso === 'function' && !requirePermiso('reservas.gestionar')) return;
 
-  // 1) Validar que la acción sea permitida
   const ACCIONES_VALIDAS = ['rechazada', 'cancelada_admin'];
   if (!ACCIONES_VALIDAS.includes(accion)) {
     return toast('Acción no válida', 'error');
   }
 
-  // 2) Validar que la reserva exista y esté en estado válido
   const reserva = RESERVAS.find(r => r.id === id);
   if (!reserva) return toast('Reserva no encontrada', 'error');
 
@@ -712,6 +811,7 @@ window.confirmarCambioEstadoConMotivo = async () => {
       return toast(err.error || 'Error al procesar', 'error');
     }
 
+    // 🩹 PATCH A5: sin email → evita doble push
     try {
       await apiFetch('/api/notificaciones', {
         method: 'POST',
@@ -719,7 +819,6 @@ window.confirmarCambioEstadoConMotivo = async () => {
           tipo: 'reserva_afectada',
           mensaje: `Reserva ${reserva.codigo} ${accion === 'rechazada' ? 'rechazada' : 'cancelada'} por el administrador. Motivo: ${motivo}`,
           cliente: reserva.nombre,
-          email: reserva.email,
           codigoReserva: reserva.codigo
         })
       });
@@ -744,7 +843,6 @@ window.eliminarReserva = async (id) => {
   } catch (e) { if (e.message !== 'Sesión expirada') toast('Error de conexión', 'error'); }
 };
 
-// Filtro de reservas
 $('#filtro-fecha-reserva')?.addEventListener('change', renderReservas);
 
 // ==========================================================
@@ -760,10 +858,11 @@ function renderNotificaciones() {
   cont.innerHTML = listaOrdenada.map(n => {
     const esCritica = n.tipo === 'alerta_critica';
     const esNuevaReserva = n.tipo === 'nueva_reserva';
+    const esAfectada = n.tipo === 'reserva_afectada'; // 🩹 PATCH A4
     const noLeida = !n.leida;
 
     let clientesHtml = '';
-    if ((n.tipo === 'reserva_afectada' || esNuevaReserva) && n.cliente) {
+    if ((esAfectada || esNuevaReserva) && n.cliente) {
       clientesHtml = `
         <div class="cliente-afectado">
           <span>${escapeHtml(n.cliente)} ${n.email ? `(${escapeHtml(n.email)})` : ''} ${n.codigoReserva ? `- Código: ${escapeHtml(n.codigoReserva)}` : ''}</span>
@@ -774,13 +873,24 @@ function renderNotificaciones() {
         </div>`;
     }
 
+    // 🩹 PATCH A10: mostrar fecha/hora
+    const fechaHtml = n.fecha
+      ? `<div style="font-size:0.7rem; color:var(--muted); margin-top:0.25rem;">🕒 ${formatFechaHora(n.fecha)}</div>`
+      : '';
+
     return `
     <div class="item-card notif-card ${noLeida ? 'no-leida' : ''} ${esCritica ? 'critica' : ''}">
       <div class="item-header">
-        <div class="item-title">${esCritica ? '🚨 Alerta Crítica' : esNuevaReserva ? '🎫 Nueva Reserva' : '🔔 Notificación'}</div>
+        <div class="item-title">
+          ${esCritica ? '🚨 Alerta Crítica'
+            : esNuevaReserva ? '🎫 Nueva Reserva'
+            : esAfectada ? '⚠️ Reserva Afectada'
+            : '🔔 Notificación'}
+        </div>
         <span class="estado ${noLeida ? 'pendiente' : 'confirmada'}">${noLeida ? 'No Leída' : 'Leída'}</span>
       </div>
       <p style="margin: 0.5rem 0; font-size: 0.9rem;">${escapeHtml(n.mensaje)}</p>
+      ${fechaHtml}
       ${clientesHtml}
       <div class="notif-actions">
         ${esNuevaReserva ? `<button type="button" class="btn-primary" style="padding:0.3rem 0.8rem; font-size:0.8rem;"
@@ -934,7 +1044,6 @@ window.editarCliente = (id) => {
   setVal('#cliente-email', cliente.email);
   setVal('#cliente-telefono', cliente.telefono);
 
-  // Rellenar select de gestor (si aplica)
   const group = $('#cliente-gestor-group');
   const sel = $('#cliente-gestor');
   if (group && sel) {
@@ -1087,7 +1196,6 @@ window.limpiarFiltrosGuaguas = () => {
   const el = $(sel); if (el) el.addEventListener('change', renderGuaguas);
 });
 
-// Poblar filtro de choferes reales
 function poblarFiltroChoferes() {
   const sel = $('#filtro-chofer-guagua');
   if (!sel) return;
@@ -1097,7 +1205,6 @@ function poblarFiltroChoferes() {
   if (actual && [...sel.options].some(o => o.value === actual)) sel.value = actual;
 }
 
-// Botón nueva guagua
 $('#btn-nueva-guagua')?.addEventListener('click', () => {
   if (typeof requirePermiso === 'function' && !requirePermiso('guaguas.crear')) return;
   $('#modal-titulo-guagua').textContent = 'Nueva Guagua';
@@ -1153,7 +1260,6 @@ window.editarGuagua = (placa) => {
   $('#g-tipo-programacion').value = 'unico';
   toggleTipoProgramacion();
 
-  // Imagen: mostramos la existente y precargamos base64
   const imgInput = $('#g-imagen');
   if (imgInput) imgInput.value = g.imagen || '';
   if (g.imagen) {
@@ -1182,7 +1288,6 @@ function toggleTipoProgramacion() {
 $('#g-estado')?.addEventListener('change', toggleMotivoTaller);
 $('#g-tipo-programacion')?.addEventListener('change', toggleTipoProgramacion);
 
-// Listener de imagen: previsualiza y actualiza fotoGuaguaBase64
 $('#g-imagen')?.addEventListener('input', (e) => {
   const val = (e.target.value || '').trim();
   const preview = $('#g-foto-preview');
@@ -1252,7 +1357,6 @@ async function guardarGuagua() {
   try {
     if (btnGuardar) btnGuardar.disabled = true;
 
-    // Cambio de placa (si aplica) antes de actualizar
     if (idOriginal && idOriginal !== placa) {
       const res = await apiFetch(`/api/guaguas/${encodeURIComponent(idOriginal)}/cambiar-placa`, {
         method: 'PUT',
@@ -1265,7 +1369,6 @@ async function guardarGuagua() {
       }
     }
 
-    // Actualizar datos base (si es edición)
     if (idOriginal) {
       const res = await apiFetch(`/api/guaguas/${encodeURIComponent(placa)}`, {
         method: 'PUT',
@@ -1282,15 +1385,12 @@ async function guardarGuagua() {
       }
     }
 
-    // Sincronizar fechas de forma idempotente:
-    // 1) obtener fechas existentes de esta guagua
     let fechasExistentes = new Set();
     if (idOriginal) {
       const g = GUAGUAS_AGRUPADAS.find(x => x.placa === placa);
       if (g) fechasExistentes = new Set(g.fechas.map(f => f.fecha));
     }
 
-    // 2) crear solo las que faltan
     let creadas = 0, errores = 0;
     for (const fecha of fechasAProgramar) {
       if (fechasExistentes.has(fecha)) continue;
@@ -1395,7 +1495,7 @@ window.editarChofer = (id) => {
 };
 
 // ==========================================================
-// CREDENCIALES (solo lectura + editar/eliminar para admin)
+// CREDENCIALES
 // ==========================================================
 function renderCredenciales() {
   const cont = $('#lista-credenciales');
@@ -1467,119 +1567,7 @@ function cargarConfigPWA() {
   setVal('#pwa-nombre', PWA_CONFIG.nombreApp);
   setVal('#pwa-icono', PWA_CONFIG.icono);
   setVal('#pwa-color', PWA_CONFIG.color);
+  setVal('#pwa-imagen', PWA_CONFIG.imagenHero);
   setVal('#pwa-hero-titulo', PWA_CONFIG.heroTitulo);
   setVal('#pwa-hero-subtitulo', PWA_CONFIG.heroSubtitulo);
 }
-
-$('#btn-guardar-pwa')?.addEventListener('click', async () => {
-  if (typeof requirePermiso === 'function' && !requirePermiso('personalizar.editar')) return;
-  const body = {
-    ...PWA_CONFIG,
-    nombreApp: $('#pwa-nombre')?.value || '',
-    icono: $('#pwa-icono')?.value || '',
-    color: $('#pwa-color')?.value || '',
-    heroTitulo: $('#pwa-hero-titulo')?.value || '',
-    heroSubtitulo: $('#pwa-hero-subtitulo')?.value || ''
-  };
-  try {
-    const res = await apiFetch('/api/config', { method: 'PUT', body: JSON.stringify(body) });
-    if (!res.ok) return toast('Error al guardar configuración', 'error');
-    PWA_CONFIG = body;
-    ULTIMO_BUENO.config = body;
-    toast('Configuración guardada');
-  } catch (e) { if (e.message !== 'Sesión expirada') toast('Error de conexión', 'error'); }
-});
-
-// ==========================================================
-// ESCÁNER QR
-// ==========================================================
-function iniciarEscaner() {
-  if (typeof requirePermiso === 'function' && !requirePermiso('escaner.usar')) return;
-  const cont = document.getElementById('qr-reader');
-  if (!cont) return;
-  if (html5QrCode) return; // ya está activo, no reiniciar
-
-  if (typeof Html5Qrcode === 'undefined') {
-    return toast('Librería de escáner no disponible', 'error');
-  }
-
-  html5QrCode = new Html5Qrcode('qr-reader');
-  html5QrCode.start(
-    { facingMode: 'environment' },
-    { fps: 10, qrbox: 250 },
-    (decodedText) => { onQrEscaneado(decodedText); },
-    () => {}
-  ).catch(err => {
-    console.warn('Error cámara:', err);
-    toast('No se pudo iniciar la cámara', 'error');
-    if (html5QrCode) {
-      html5QrCode.stop().then(() => { html5QrCode.clear(); html5QrCode = null; }).catch(() => { html5QrCode = null; });
-    }
-  });
-}
-
-async function onQrEscaneado(codigo) {
-  if (html5QrCode) {
-    try { await html5QrCode.stop(); await html5QrCode.clear(); } catch { /* ignorar */ }
-    html5QrCode = null;
-  }
-  const codigoNorm = String(codigo || '').trim();
-  const reserva = RESERVAS.find(r => String(r.codigo || '').trim() === codigoNorm);
-  const cont = document.getElementById('qr-resultado');
-  if (!cont) return;
-  cont.style.display = 'block';
-  if (!reserva) {
-    cont.innerHTML = `<p style="color:var(--danger);">❌ Reserva no encontrada o fuera de tu alcance: ${escapeHtml(codigoNorm)}</p>`;
-    return;
-  }
-  cont.innerHTML = `
-    <div class="item-card">
-      <div class="item-header">
-        <div class="item-title">${escapeHtml(reserva.nombre)}</div>
-        <span class="estado ${escapeHtml(reserva.estado)}">${escapeHtml(reserva.estado)}</span>
-      </div>
-      <p>Código: ${escapeHtml(reserva.codigo)}</p>
-      <p>Fecha viaje: ${formatFecha(reserva.fechaViaje)} | Pasajeros: ${escapeHtml(reserva.cantidad)}</p>
-      <p>Email: ${escapeHtml(reserva.email)}</p>
-    </div>`;
-  reservaEscaneadaActual = reserva;
-  sessionStorage.setItem('reservaEscaneadaActual', JSON.stringify(reserva));
-}
-
-window.iniciarEscaner = iniciarEscaner;
-
-// ==========================================================
-// DIAGNÓSTICO
-// ==========================================================
-window.diagnosticoSesion = async () => {
-  try {
-    const res = await apiFetch('/api/diagnostico/sesion');
-    if (!res.ok) {
-      toast('No se pudo ejecutar el diagnóstico', 'error');
-      return null;
-    }
-    const data = await res.json();
-    console.log('🩺 Diagnóstico de sesión:', data);
-    if (Array.isArray(data.mios?.usuarios)) {
-      console.table(data.mios.usuarios.map(u => ({ tipo: 'MÍO', nombre: u.nombre, gestorId: u.gestorId })));
-    }
-    // Solo mostrar ajenos si es admin (evita fuga en consola)
-    if (CURRENT_USER?.rol === 'admin' && Array.isArray(data.ajenos?.usuarios)) {
-      console.table(data.ajenos.usuarios.map(u => ({ tipo: 'AJENO', nombre: u.nombre, gestorId: u.gestorId })));
-    }
-    return data;
-  } catch (e) {
-    if (e.message !== 'Sesión expirada') console.error('Error en diagnóstico:', e);
-    return null;
-  }
-};
-
-// ==========================================================
-// INICIALIZACIÓN ADICIONAL
-// ==========================================================
-// Poblar filtro de choferes cuando cambie la lista
-const _renderChoferesOriginal = renderChoferes;
-renderChoferes = function() {
-  _renderChoferesOriginal();
-  poblarFiltroChoferes();
-};
