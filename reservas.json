@@ -28,8 +28,9 @@
     "codigo": "VP-WCF06S",
     "total": 20000,
     "moneda": "CUP",
-    "estado": "confirmada",
-    "createdAt": "2026-12-04T00:10:42.932Z"
+    "estado": "cancelada_admin",
+    "createdAt": "2026-12-04T00:10:42.932Z",
+    "motivoCancelacion": "Si"
   },
   {
     "nombre": "Gricel",
