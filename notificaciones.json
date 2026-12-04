@@ -282,7 +282,7 @@
     "codigoReserva": "VP-WCF06S",
     "id": "1796345087858",
     "fecha": "2026-12-04T00:44:47.858Z",
-    "leida": false,
+    "leida": true,
     "informada": false,
     "gestorId": null
   },
