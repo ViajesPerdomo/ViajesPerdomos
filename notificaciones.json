@@ -258,7 +258,7 @@
     "codigoReserva": "VP-85TCKW",
     "id": "1796345036924",
     "fecha": "2026-12-04T00:43:56.924Z",
-    "leida": false,
+    "leida": true,
     "informada": false,
     "gestorId": null
   },
