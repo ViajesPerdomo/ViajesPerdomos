@@ -273,5 +273,17 @@
     "leida": false,
     "informada": false,
     "gestorId": null
+  },
+  {
+    "tipo": "reserva_afectada",
+    "mensaje": "Reserva VP-WCF06S cancelada por el administrador. Motivo: Si",
+    "cliente": "Gricel",
+    "email": "dgrisel940@gmail.com",
+    "codigoReserva": "VP-WCF06S",
+    "id": "1796345087858",
+    "fecha": "2026-12-04T00:44:47.858Z",
+    "leida": false,
+    "informada": false,
+    "gestorId": null
   }
 ]
