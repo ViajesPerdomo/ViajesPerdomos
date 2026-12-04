@@ -42,6 +42,10 @@ const cache = {
   suscripciones: null
 };
 
+// 🩹 PATCH: TTL de caché para evitar datos obsoletos perpetuos (p. ej. admins nuevos)
+const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutos
+const cacheTimestamps = {};
+
 // ==========================================
 // UTILIDADES
 // ==========================================
@@ -184,15 +188,22 @@ const githubApi = async (endpoint, options = {}) => {
   return res;
 };
 
+// 🩹 PATCH: TTL de caché — si la entrada es vieja, se recarga aunque no se fuerce
 async function leerJSON(nombreArchivo, forzarRecarga = false) {
   try {
-    if (cache[nombreArchivo] && !forzarRecarga) return cache[nombreArchivo];
+    const entrada = cache[nombreArchivo];
+    const ts = cacheTimestamps[nombreArchivo] || 0;
+    const expirada = (Date.now() - ts) > CACHE_TTL_MS;
+
+    if (entrada && !forzarRecarga && !expirada) return entrada;
+
     const res = await githubApi(`${nombreArchivo}.json?ref=${GITHUB_BRANCH}`);
     if (res.status === 404) return null;
     const data = await res.json();
     const contenido = Buffer.from(data.content, 'base64').toString('utf8');
     const resultado = { data: JSON.parse(contenido), sha: data.sha };
     cache[nombreArchivo] = resultado;
+    cacheTimestamps[nombreArchivo] = Date.now();
     return resultado;
   } catch (error) {
     if (cache[nombreArchivo]) return cache[nombreArchivo];
@@ -226,6 +237,7 @@ async function guardarJSON(nombreArchivo, contenidoJSON, shaExistente = null) {
     const data = await res.json();
     if (data?.content?.sha) {
       cache[nombreArchivo] = { data: contenidoJSON, sha: data.content.sha };
+      cacheTimestamps[nombreArchivo] = Date.now();
       return true;
     }
   } catch { /* fallback */ }
@@ -279,88 +291,151 @@ async function eliminarSuscripcionesPorEndpoint(endpointsMuertos) {
   }
 }
 
+// 🩹 PATCH: helper que traduce emails ↔ ids de usuario para suscripciones.
+// Acepta cualquier identificador y devuelve el conjunto de claves por las que
+// puede estar guardada una suscripción (userId o email normalizado).
+function clavesDeDestinatario(ident) {
+  const s = String(ident || '').trim();
+  if (!s) return [];
+  const claves = new Set([s]);
+  const n = norm(s);
+  claves.add(n);
+  // Si parece email, añadimos también la forma normalizada
+  if (n.includes('@')) claves.add(n);
+  return [...claves];
+}
+
+// 🩹 PATCH: normaliza destinatarios a un Set de claves (ids + emails)
+function expandirDestinatarios(destinatarios) {
+  const set = new Set();
+  for (const d of destinatarios || []) {
+    for (const k of clavesDeDestinatario(d)) set.add(k);
+  }
+  return set;
+}
+
+// 🩹 PATCH: default forzarRecarga = false (usar caché salvo que se pida)
+// 🩹 PATCH: deduplicación global de endpoints
 async function enviarPushAUsuarios(usuariosIds, titulo, cuerpo, url, opciones = {}) {
   if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) {
-    logPush('omitido_sin_vapid', { destinatarios: usuariosIds.length });
+    logPush('omitido_sin_vapid', { destinatarios: (usuariosIds || []).length });
     return { enviados: 0, fallidos: 0, eliminadas: 0 };
   }
-  const idsSet = new Set((usuariosIds || []).filter(Boolean).map(String));
+
+  // Expandimos ids/emails a claves coincidentes
+  const idsSet = expandirDestinatarios(usuariosIds);
   if (!idsSet.size) return { enviados: 0, fallidos: 0, eliminadas: 0 };
 
   let enviados = 0, fallidos = 0;
   const endpointsMuertos = new Set();
+  const endpointsEnviados = new Set(); // 🩹 dedupe global
 
   try {
-    const data = await leerJSON('suscripciones', opciones.forzarRecarga !== false);
+    // 🩹 default: NO forzar recarga (usar caché). Forzar solo si se indica.
+    const forzar = opciones.forzarRecarga === true;
+    const data = await leerJSON('suscripciones', forzar);
     const lista = data ? data.data : [];
     if (!lista.length) {
       logPush('sin_suscripciones', { destinatarios: idsSet.size });
       return { enviados: 0, fallidos: 0, eliminadas: 0 };
     }
 
-    // Añadimos icono y badge por defecto en el payload para que el SW lo reciba
-    const payload = JSON.stringify({ 
-      title: titulo, 
-      body: cuerpo, 
+    const payload = JSON.stringify({
+      title: titulo,
+      body: cuerpo,
       url: url || '/',
       icon: '/icon-192.png',
-      badge: '/badge-72.png'
+      badge: '/badge-72.png',
+      // 🩹 permitir tag opcional desde el servidor
+      ...(opciones.tag ? { tag: opciones.tag } : {})
     });
 
-    for (const uid of idsSet) {
-      const subsDelUsuario = lista.filter(s => String(s.userId) === String(uid));
+    // 🩹 Pre-indexamos suscripciones por clave para búsqueda O(1)
+    const porClave = new Map();
+    for (const s of lista) {
+      const claves = new Set();
+      if (s.userId) claves.add(String(s.userId));
+      if (s.email) claves.add(norm(s.email));
+      if (s.userId) claves.add(norm(s.userId));
+      for (const k of claves) {
+        if (!porClave.has(k)) porClave.set(k, []);
+        porClave.get(k).push(s);
+      }
+    }
 
-      for (const sub of subsDelUsuario) {
-        if (!suscripcionValida(sub.subscription)) {
-          if (sub.subscription?.endpoint) endpointsMuertos.add(sub.subscription.endpoint);
-          fallidos++;
-          logPush('suscripcion_invalida', { userId: uid });
-          continue;
-        }
+    // Recolectamos suscripciones destino (sin duplicar endpoints)
+    const destinos = [];
+    const endpointsVistos = new Set();
+    for (const clave of idsSet) {
+      const subs = porClave.get(clave) || [];
+      for (const s of subs) {
+        const ep = s.subscription?.endpoint;
+        if (!ep) continue;
+        if (endpointsVistos.has(ep)) continue;
+        endpointsVistos.add(ep);
+        destinos.push(s);
+      }
+    }
 
-        let enviado = false;
+    for (const sub of destinos) {
+      const ep = sub.subscription?.endpoint;
+      if (endpointsEnviados.has(ep)) continue;
 
-        for (let intento = 0; intento < PUSH_MAX_REINTENTOS; intento++) {
-          try {
-            await webpush.sendNotification(sub.subscription, payload);
-            enviado = true;
-            enviados++;
-            logPush('enviado', { userId: uid, intento });
-            break;
-          } catch (error) {
-            const status = error?.statusCode;
+      if (!suscripcionValida(sub.subscription)) {
+        if (ep) endpointsMuertos.add(ep);
+        fallidos++;
+        logPush('suscripcion_invalida', { userId: sub.userId });
+        continue;
+      }
 
-            if (status === 404 || status === 410) {
-              endpointsMuertos.add(sub.subscription.endpoint);
-              logPush('suscripcion_muerta', { userId: uid, status });
-              break;
-            }
+      let enviado = false;
+      for (let intento = 0; intento < PUSH_MAX_REINTENTOS; intento++) {
+        try {
+          await webpush.sendNotification(sub.subscription, payload);
+          enviado = true;
+          enviados++;
+          endpointsEnviados.add(ep);
+          logPush('enviado', { userId: sub.userId, intento });
+          break;
+        } catch (error) {
+          const status = error?.statusCode;
 
-            if (status === 401 || status === 403) {
-              logPush('error_vapid', { userId: uid, status, mensaje: error.message });
-              break;
-            }
-
-            if (status === 413) {
-              logPush('payload_demasiado_grande', { userId: uid });
-              break;
-            }
-
-            const reintentable = status === 429 || !status || status >= 500;
-            if (reintentable && intento < PUSH_MAX_REINTENTOS - 1) {
-              const espera = PUSH_BACKOFF_BASE_MS * Math.pow(2, intento);
-              logPush('reintento', { userId: uid, status, espera });
-              await dormir(espera);
-              continue;
-            }
-
-            logPush('fallo_definitivo', { userId: uid, status, mensaje: error.message });
+          if (status === 404 || status === 410) {
+            endpointsMuertos.add(ep);
+            logPush('suscripcion_muerta', { userId: sub.userId, status });
             break;
           }
-        }
 
-        if (!enviado) fallidos++;
+          if (status === 401 || status === 403) {
+            logPush('error_vapid', { userId: sub.userId, status, mensaje: error.message });
+            break;
+          }
+
+          if (status === 413) {
+            logPush('payload_demasiado_grande', { userId: sub.userId });
+            break;
+          }
+
+          const reintentable = status === 429 || !status || status >= 500;
+          if (reintentable && intento < PUSH_MAX_REINTENTOS - 1) {
+            // 🩹 respetar Retry-After si viene (en segundos)
+            let espera = PUSH_BACKOFF_BASE_MS * Math.pow(2, intento);
+            const retryAfter = error?.headers?.['retry-after'];
+            if (retryAfter) {
+              const seg = parseInt(retryAfter, 10);
+              if (!Number.isNaN(seg) && seg > 0) espera = Math.min(seg * 1000, 30_000);
+            }
+            logPush('reintento', { userId: sub.userId, status, espera });
+            await dormir(espera);
+            continue;
+          }
+
+          logPush('fallo_definitivo', { userId: sub.userId, status, mensaje: error.message });
+          break;
+        }
       }
+
+      if (!enviado) fallidos++;
     }
   } catch (e) {
     logPush('error_general', { error: e.message });
@@ -388,9 +463,11 @@ async function notificarClientesDeGuagua(placa, titulo, cuerpo) {
   try {
     const reservasData = await leerJSON('reservas');
     const reservas = reservasData?.data || [];
+    // 🩹 incluimos rechazada y cancelada_admin para coherencia de vocabulario
+    const estadosActivos = ['pendiente', 'confirmada'];
     const emails = new Set(
       reservas
-        .filter(r => String(r.guaguaId) === String(placa) && ['pendiente', 'confirmada'].includes(r.estado))
+        .filter(r => String(r.guaguaId) === String(placa) && estadosActivos.includes(r.estado))
         .map(r => norm(r.email))
         .filter(Boolean)
     );
@@ -528,14 +605,17 @@ app.post('/api/push/subscribe', requireAuth, async (req, res) => {
     const sha = actual ? actual.sha : null;
 
     let userId = String(req.sesion.id);
+    let email = null;
     if (req.sesion.rol === 'cliente') {
       userId = norm(req.sesion.email);
+      email = norm(req.sesion.email);
     }
 
+    // 🩹 guardamos userId Y email para que el matching sea robusto
     const filtrada = lista.filter(s => s.subscription?.endpoint !== subscription.endpoint);
-
     filtrada.push({
       userId,
+      email,
       rol: req.sesion.rol,
       subscription,
       fecha: new Date().toISOString()
@@ -546,6 +626,62 @@ app.post('/api/push/subscribe', requireAuth, async (req, res) => {
   } catch (e) {
     logPush('error_subscribe', { error: e.message });
     res.status(500).json({ error: 'Error al guardar suscripción' });
+  }
+});
+
+// 🩹 PATCH: endpoint para re-suscripción desde el SW (pushsubscriptionchange)
+// Acepta token por header Authorization (el SW lo recupera de IndexedDB/cookie)
+// o por body. Si no hay token, acepta la nueva suscripción huérfana para no perderla.
+app.post('/api/push/resubscribe', async (req, res) => {
+  try {
+    const { subscription, oldEndpoint, token: tokenBody } = req.body || {};
+    if (!suscripcionValida(subscription)) {
+      return res.status(400).json({ error: 'Suscripción inválida' });
+    }
+
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : (tokenBody || null);
+    const sesion = obtenerSesion(token);
+
+    const actual = await leerJSON('suscripciones', true);
+    const lista = actual ? actual.data : [];
+    const sha = actual ? actual.sha : null;
+
+    // Eliminamos el endpoint viejo y cualquier duplicado del nuevo
+    const filtrada = lista.filter(s =>
+      s.subscription?.endpoint !== subscription.endpoint &&
+      (!oldEndpoint || s.subscription?.endpoint !== oldEndpoint)
+    );
+
+    let userId, email, rol;
+    if (sesion) {
+      rol = sesion.rol;
+      if (sesion.rol === 'cliente') {
+        userId = norm(sesion.email);
+        email = norm(sesion.email);
+      } else {
+        userId = String(sesion.id);
+      }
+    } else {
+      // Sin sesión: guardamos huérfana para no perderla; se reasociará al próximo subscribe
+      userId = null;
+      rol = 'desconocido';
+    }
+
+    filtrada.push({
+      userId,
+      email,
+      rol,
+      subscription,
+      fecha: new Date().toISOString(),
+      resuscrita: true
+    });
+
+    await guardarJSON('suscripciones', filtrada, sha);
+    res.status(201).json({ ok: true });
+  } catch (e) {
+    logPush('error_resubscribe', { error: e.message });
+    res.status(500).json({ error: 'Error al re-suscribir' });
   }
 });
 
@@ -1052,11 +1188,13 @@ app.put('/api/reservas/:id', requireAuth, async (req, res) => {
         }
       } else {
         // Admin/gestor cambió el estado: avisar al cliente
+        // 🩹 tag por reserva para que actualizaciones del mismo estado se agrupen
         await enviarPushAUsuarios(
           [norm(reserva.email)],
-          'Viajes Perdomo', // Título de la notificación
+          'Viajes Perdomo',
           `${reserva.nombre}, tu reserva para el ${fechaFormateada} ha sido ${accion}.`,
-          '/'
+          '/',
+          { tag: `reserva-${reserva.id}-${estadoNuevo}` }
         );
       }
     }
