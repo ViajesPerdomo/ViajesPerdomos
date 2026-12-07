@@ -450,7 +450,7 @@
     "codigoReserva": "VP-58B9NJ",
     "id": "1796655232042",
     "fecha": "2026-12-07T14:53:52.042Z",
-    "leida": false,
+    "leida": true,
     "informada": false,
     "gestorId": null
   },
