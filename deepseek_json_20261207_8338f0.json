@@ -1,0 +1,47 @@
+{
+  "name": "Viajes Perdomo Admin",
+  "short_name": "VP Admin",
+  "description": "Panel de administración de Viajes Perdomo",
+  "start_url": "/admin",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0f766e",
+  "theme_color": "#0f766e",
+  "lang": "es",
+  "dir": "ltr",
+  "icons": [
+    {
+      "src": "/icon-admin-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-admin-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-admin-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Reservas",
+      "short_name": "Reservas",
+      "url": "/admin#reservas",
+      "icons": [{ "src": "/icon-admin-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Notificaciones",
+      "short_name": "Notifs",
+      "url": "/admin#notificaciones",
+      "icons": [{ "src": "/icon-admin-192.png", "sizes": "192x192" }]
+    }
+  ]
+}
