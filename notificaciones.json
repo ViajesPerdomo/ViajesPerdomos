@@ -548,5 +548,16 @@
     "leida": false,
     "informada": false,
     "gestorId": null
+  },
+  {
+    "tipo": "reserva_afectada",
+    "mensaje": "Reserva VP-UDX77X cancelada por el administrador. Motivo: F",
+    "cliente": "Gricel",
+    "codigoReserva": "VP-UDX77X",
+    "id": "1796665367122",
+    "fecha": "2026-12-07T17:42:47.122Z",
+    "leida": false,
+    "informada": false,
+    "gestorId": null
   }
 ]
