@@ -489,5 +489,17 @@
     "fecha": "2026-12-07T15:00:33.029Z",
     "leida": false,
     "informada": false
+  },
+  {
+    "tipo": "info",
+    "mensaje": "Reserva VP-1H6S8Q marcada como confirmada.",
+    "cliente": "Gricel",
+    "email": "dgrisel940@gmail.com",
+    "codigoReserva": "VP-1H6S8Q",
+    "id": "1796655713172",
+    "fecha": "2026-12-07T15:01:53.173Z",
+    "leida": false,
+    "informada": false,
+    "gestorId": null
   }
 ]
