@@ -1,8 +1,8 @@
 // ==========================================
 // SERVICE WORKER — Viajes Perdomo ADMIN
-// Versión: v1
+// Versión: v2
 // ==========================================
-const CACHE_NAME = 'vp-admin-cache-v1';
+const CACHE_NAME = 'vp-admin-cache-v2';
 const SHELL = ['/admin', '/admin.html', '/manifest-admin.webmanifest'];
 
 self.addEventListener('install', (e) => {
