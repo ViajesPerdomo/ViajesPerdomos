@@ -2,8 +2,8 @@
   "name": "Viajes Perdomo Admin",
   "short_name": "VP Admin",
   "description": "Panel de administración de Viajes Perdomo",
-  "start_url": "/admin.html",
-  "scope": "/",
+  "start_url": "/admin/",
+  "scope": "/admin/"
   "display": "standalone",
   "orientation": "portrait-primary",
   "background_color": "#0f766e",
