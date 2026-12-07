@@ -133,7 +133,7 @@
     .qr-modal-img { display: block; margin: 0 auto; width: 250px; height: 250px; }
     .empty-msg { grid-column: 1/-1; text-align: center; padding: 2rem; color: var(--muted); }
 
-    /* 🩹 PATCH: banner de activación de notificaciones */
+    /* Banner de activación de notificaciones */
     #banner-push {
       position: fixed; bottom: 1rem; right: 1rem; left: 1rem; max-width: 420px; margin: 0 auto;
       background: var(--primary-dark); color: white; padding: 0.9rem 1rem; border-radius: 10px;
@@ -372,7 +372,7 @@
   <!-- Toast -->
   <div class="toast" id="toast"></div>
 
-  <!-- 🩹 PATCH: banner de activación de notificaciones -->
+  <!-- Banner de activación de notificaciones -->
   <div id="banner-push">
     <span>🔔 Activa las notificaciones para enterarte de tus reservas.</span>
     <button id="banner-push-activar">Activar</button>
@@ -395,7 +395,7 @@
 
     function getToken() { return localStorage.getItem(TOKEN_KEY); }
 
-    // 🩹 PATCH: IndexedDB para que el SW pueda autenticar pushsubscriptionchange
+    // IndexedDB para que el SW pueda autenticar pushsubscriptionchange
     const IDB_NAME = 'vp-auth';
     const IDB_STORE = 'kv';
     const IDB_KEY = 'token';
@@ -433,14 +433,14 @@
       localStorage.setItem(TOKEN_KEY, token);
       localStorage.setItem(USER_KEY, JSON.stringify(usuario));
       USER = usuario;
-      guardarTokenEnIDB(token); // 🩹 PATCH
+      guardarTokenEnIDB(token);
     }
 
     function limpiarSesion() {
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(USER_KEY);
       USER = null;
-      borrarTokenDeIDB(); // 🩹 PATCH
+      borrarTokenDeIDB();
     }
 
     function mostrarLogin() {
@@ -452,6 +452,9 @@
       $('#main-app')?.classList.add('active');
     }
 
+    // FIX: reintento único ante 401 antes de limpiar sesión.
+    // Un 401 puede ser un cold start del server o un proxy intermedio;
+    // solo limpiamos sesión si el segundo intento también da 401.
     async function apiFetch(url, opts = {}) {
       const token = getToken();
       const headers = {
@@ -459,12 +462,29 @@
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(opts.headers || {})
       };
-      const res = await fetch(url, { ...opts, headers });
-      if (res.status === 401) {
-        limpiarSesion();
-        mostrarLogin();
-        throw new Error('Sesión expirada');
+
+      let res;
+      try {
+        res = await fetch(url, { ...opts, headers });
+      } catch (e) {
+        throw new Error('Error de red');
       }
+
+      if (res.status === 401) {
+        // Reintento único por cold start / red
+        await new Promise(r => setTimeout(r, 1500));
+        try {
+          res = await fetch(url, { ...opts, headers });
+        } catch (e) {
+          throw new Error('Error de red');
+        }
+        if (res.status === 401) {
+          limpiarSesion();
+          mostrarLogin();
+          throw new Error('Sesión expirada');
+        }
+      }
+
       return res;
     }
 
@@ -695,7 +715,7 @@
       $('#user-display').textContent = `Hola, ${USER.nombre}`;
       await cargarConfiguracionPWA();
       await cargarGuaguas();
-      inicializarPush(); // 🩹 se mantiene: se llama tras login con token válido
+      inicializarPush();
     }
 
     async function cargarGuaguas() {
@@ -962,7 +982,6 @@
         mostrarToast(`¡Reserva exitosa! Código: ${data.codigo}`);
         cerrarModal();
         await cargarGuaguas();
-        // 🩹 refrescamos notificaciones in-app por si acaso
         cargarNotificacionesCliente();
       } catch (error) {
         if (error.message !== 'Sesión expirada') mostrarToast(error.message, 'error');
@@ -1105,7 +1124,7 @@
     });
 
     // ==========================================
-    // 🩹 PATCH: NOTIFICACIONES IN-APP (CLIENTE)
+    // NOTIFICACIONES IN-APP (CLIENTE)
     // ==========================================
     let NOTIFS_CLIENTE_VISTAS = new Set();
 
@@ -1114,8 +1133,6 @@
         const res = await apiFetch('/api/notificaciones');
         if (!res.ok) return;
         const lista = await res.json();
-        // El servidor filtra por gestor, pero para cliente el servidor devuelve
-        // las notificaciones que le corresponden (por email). Si no, filtramos aquí.
         const mias = (Array.isArray(lista) ? lista : []).filter(n =>
           !n.email || norm(n.email) === norm(USER?.email)
         );
@@ -1146,7 +1163,6 @@
       return outputArray;
     }
 
-    // 🩹 PATCH: banner de activación
     function mostrarBannerPush() {
       const banner = $('#banner-push');
       if (banner) banner.classList.add('show');
@@ -1174,7 +1190,6 @@
         let subscription = await reg.pushManager.getSubscription();
 
         if (!subscription || forzar) {
-          // 🩹 PATCH: si permiso denegado, mostramos banner (no insistimos)
           if (Notification.permission === 'denied') {
             if (localStorage.getItem('vp_push_banner_cerrado') !== '1') mostrarBannerPush();
             return;
@@ -1209,6 +1224,8 @@
     }
     window.inicializarPush = inicializarPush;
 
+    // FIX 4: solo recargar si ya había un SW controlando la página.
+    // Evita recargas en la primera instalación o en instalaciones huérfanas.
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js').then(reg => {
@@ -1216,7 +1233,7 @@
             reg.onupdatefound = () => {
               const installingWorker = reg.installing;
               installingWorker.onstatechange = () => {
-                if (installingWorker.state === 'installed') {
+                if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
                   window.location.reload();
                 }
               };
@@ -1225,10 +1242,8 @@
         }).catch(err => console.warn('SW no registrado:', err));
       });
 
-      // 🩹 PATCH: mensaje del SW para forzar re-suscripción si el SW detecta huérfana
       navigator.serviceWorker.addEventListener('message', (event) => {
         if (event.data && event.data.type === 'PUSH_RESUBSCRIBED_ORPHAN') {
-          // El SW guardó la nueva suscripción sin sesión; reintentamos asociarla
           if (getToken()) inicializarPush(false);
         }
       });
