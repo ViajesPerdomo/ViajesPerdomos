@@ -2,7 +2,8 @@
 // admin.js — Panel Viajes Perdomo
 // Versión corregida: aislamiento, toast, validaciones,
 // delegación de eventos, polling no intrusivo, imágenes,
-// push con IDB y sin doble push.
+// push con IDB, sin doble push, sesión persistente en
+// localStorage y apiFetch con reintento ante 401.
 // ==========================================================
 
 // ---------- Estado global ----------
@@ -14,7 +15,7 @@ let CURRENT_USER = null, PWA_CONFIG = {}, html5QrCode = null, reservaEscaneadaAc
 let audioCtx, audioInterval = null, pollingInterval = null, notifPollingInterval = null;
 let fotoGuaguaBase64 = null;
 
-// 🩹 PATCH: set de notificaciones ya vistas para sonar solo con nuevas
+// Set de notificaciones ya vistas para sonar solo con nuevas
 let NOTIFS_VISTAS = new Set();
 
 // Cache de la última carga buena por recurso
@@ -33,7 +34,7 @@ const norm = (s) => String(s || '').trim().toLowerCase();
 const TOKEN_KEY = 'vp_admin_token';
 const USER_KEY  = 'vp_admin_user';
 
-// 🩹 PATCH: IndexedDB para que el SW pueda autenticar pushsubscriptionchange
+// IndexedDB para que el SW pueda autenticar pushsubscriptionchange
 const IDB_NAME = 'vp-auth';
 const IDB_STORE = 'kv';
 const IDB_KEY = 'token';
@@ -67,21 +68,21 @@ async function borrarTokenDeIDB() {
   } catch {}
 }
 
-function getToken() { return sessionStorage.getItem(TOKEN_KEY); }
+// FIX: localStorage en vez de sessionStorage (sobrevive a que el sistema
+// mate la pestaña/PWA en segundo plano).
+function getToken() { return localStorage.getItem(TOKEN_KEY); }
 
 function setSesion(token, usuario) {
-  sessionStorage.removeItem(TOKEN_KEY);
-  sessionStorage.removeItem(USER_KEY);
-  sessionStorage.setItem(TOKEN_KEY, token);
-  sessionStorage.setItem(USER_KEY, JSON.stringify(usuario));
+  localStorage.setItem(TOKEN_KEY, token);
+  localStorage.setItem(USER_KEY, JSON.stringify(usuario));
   CURRENT_USER = usuario;
-  guardarTokenEnIDB(token); // 🩹 PATCH
+  guardarTokenEnIDB(token);
 }
 
 function limpiarSesion() {
-  sessionStorage.removeItem(TOKEN_KEY);
-  sessionStorage.removeItem(USER_KEY);
-  sessionStorage.removeItem('reservaEscaneadaActual');
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+  localStorage.removeItem('reservaEscaneadaActual');
   CURRENT_USER = null;
   USUARIOS = []; RESERVAS = []; NOTIFICACIONES = [];
   CREDENCIALES = []; VALORACIONES = [];
@@ -91,9 +92,12 @@ function limpiarSesion() {
   reservaEscaneadaActual = null;
   NOTIFS_VISTAS = new Set();
   Object.keys(ULTIMO_BUENO).forEach(k => { ULTIMO_BUENO[k] = Array.isArray(ULTIMO_BUENO[k]) ? [] : {}; });
-  borrarTokenDeIDB(); // 🩹 PATCH
+  borrarTokenDeIDB();
 }
 
+// FIX: reintento único ante 401 antes de limpiar sesión.
+// Un 401 puede ser un cold start del server o un proxy intermedio;
+// solo limpiamos sesión si el segundo intento también da 401.
 async function apiFetch(url, opts = {}) {
   const token = getToken();
   const headers = {
@@ -101,12 +105,29 @@ async function apiFetch(url, opts = {}) {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(opts.headers || {})
   };
-  const res = await fetch(url, { ...opts, headers });
-  if (res.status === 401) {
-    limpiarSesion();
-    mostrarLogin();
-    throw new Error('Sesión expirada');
+
+  let res;
+  try {
+    res = await fetch(url, { ...opts, headers });
+  } catch (e) {
+    throw new Error('Error de red');
   }
+
+  if (res.status === 401) {
+    // Reintento único por cold start / red
+    await new Promise(r => setTimeout(r, 1500));
+    try {
+      res = await fetch(url, { ...opts, headers });
+    } catch (e) {
+      throw new Error('Error de red');
+    }
+    if (res.status === 401) {
+      limpiarSesion();
+      mostrarLogin();
+      throw new Error('Sesión expirada');
+    }
+  }
+
   return res;
 }
 
@@ -284,8 +305,7 @@ function reproducirSonido() {
   } catch { /* noop */ }
 }
 
-// 🩹 PATCH: sonar solo cuando aparecen notificaciones NUEVAS no leídas
-// (eliminado el setInterval de audio cada 5 min indefinido)
+// Sonar solo cuando aparecen notificaciones NUEVAS no leídas
 function chequearNotificaciones() {
   const noLeidas = NOTIFICACIONES.filter(n => !n.leida);
   const nuevas = noLeidas.filter(n => !NOTIFS_VISTAS.has(n.id));
@@ -318,7 +338,6 @@ function urlBase64ToUint8Array(base64String) {
   return outputArray;
 }
 
-// 🩹 PATCH A1: definición de inicializarPush para el admin
 async function inicializarPush(forzar = false) {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
     console.warn('Push no soportado');
@@ -402,7 +421,6 @@ async function iniciarPanel() {
 
   if (typeof aplicarPermisosUI === 'function') aplicarPermisosUI();
 
-  // 🩹 PATCH A1: ahora sí existe inicializarPush
   if (typeof window.inicializarPush === 'function') {
     window.inicializarPush().catch(() => {});
   }
@@ -423,8 +441,9 @@ $('#btn-logout')?.addEventListener('click', async () => {
 });
 
 window.addEventListener('DOMContentLoaded', () => {
+  // FIX: leer de localStorage
   const token = getToken();
-  const userRaw = sessionStorage.getItem(USER_KEY);
+  const userRaw = localStorage.getItem(USER_KEY);
   if (token && userRaw) {
     try {
       CURRENT_USER = JSON.parse(userRaw);
@@ -435,7 +454,7 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 });
 
-// 🩹 PATCH: registrar SW + listener de mensajes
+// Registrar SW + listener de mensajes
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(err => console.warn('SW no registrado:', err));
@@ -739,7 +758,7 @@ window.cambiarEstadoReserva = async (id, nuevoEstado) => {
       return toast(err.error || 'Error al actualizar reserva', 'error');
     }
 
-    // 🩹 PATCH A5: sin email → evita doble push (el PUT /reservas ya envía push al cliente)
+    // Sin email → evita doble push (el PUT /reservas ya envía push al cliente)
     try {
       await apiFetch('/api/notificaciones', {
         method: 'POST',
@@ -811,7 +830,7 @@ window.confirmarCambioEstadoConMotivo = async () => {
       return toast(err.error || 'Error al procesar', 'error');
     }
 
-    // 🩹 PATCH A5: sin email → evita doble push
+    // Sin email → evita doble push
     try {
       await apiFetch('/api/notificaciones', {
         method: 'POST',
@@ -858,7 +877,7 @@ function renderNotificaciones() {
   cont.innerHTML = listaOrdenada.map(n => {
     const esCritica = n.tipo === 'alerta_critica';
     const esNuevaReserva = n.tipo === 'nueva_reserva';
-    const esAfectada = n.tipo === 'reserva_afectada'; // 🩹 PATCH A4
+    const esAfectada = n.tipo === 'reserva_afectada';
     const noLeida = !n.leida;
 
     let clientesHtml = '';
@@ -873,7 +892,6 @@ function renderNotificaciones() {
         </div>`;
     }
 
-    // 🩹 PATCH A10: mostrar fecha/hora
     const fechaHtml = n.fecha
       ? `<div style="font-size:0.7rem; color:var(--muted); margin-top:0.25rem;">🕒 ${formatFechaHora(n.fecha)}</div>`
       : '';
