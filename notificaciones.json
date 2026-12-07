@@ -537,5 +537,16 @@
     "fecha": "2026-12-07T17:41:17.065Z",
     "leida": false,
     "informada": false
+  },
+  {
+    "tipo": "info",
+    "mensaje": "Reserva VP-UDX77X marcada como confirmada.",
+    "cliente": "Gricel",
+    "codigoReserva": "VP-UDX77X",
+    "id": "1796665324895",
+    "fecha": "2026-12-07T17:42:04.895Z",
+    "leida": false,
+    "informada": false,
+    "gestorId": null
   }
 ]
