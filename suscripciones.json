@@ -26,5 +26,19 @@
       }
     },
     "fecha": "2026-12-07T15:34:13.924Z"
+  },
+  {
+    "userId": "1794278984333",
+    "email": null,
+    "rol": "admin",
+    "subscription": {
+      "endpoint": "https://fcm.googleapis.com/fcm/send/e5Ur65R5Z68:APA91bEIYQrd4HOdS4kqiubTCD3nK7pfyUEW_PJgiy0M_3nzIZTLiYPiqGcH3YbbOGOxbvQ2BwD0by9fTeZ12TOwv9rwzXODqaCxfmLGrkp_uejBQI6yb0oO0xnN76sGBG4yJHNjBUqs",
+      "expirationTime": null,
+      "keys": {
+        "p256dh": "BJUaq5NZCacAjuhD7BHhTD0j7ecIXJf8zLs_Gu7sMhxE0QlUBshpvsBi1zIwWgQGxPNOdsYF_OIaXQamzrB2CCw",
+        "auth": "A7PamqotPpV-56IlGKoCVg"
+      }
+    },
+    "fecha": "2026-12-07T16:56:56.350Z"
   }
 ]
