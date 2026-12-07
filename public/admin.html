@@ -45,6 +45,7 @@
         <li class="nav-item" data-view="guaguas" id="nav-guaguas">🚌 Guaguas</li>
         <li class="nav-item" data-view="choferes" id="nav-choferes">🧑‍✈️ Choferes</li>
         <li class="nav-item" data-view="reservas" id="nav-reservas">🎫 Reservas</li>
+        <li class="nav-item" data-view="completados" id="nav-completados">💼 Viajes Completados</li>
         <li class="nav-item" data-view="clientes" id="nav-clientes">👥 Clientes</li>
         <li class="nav-item" data-view="credenciales" id="nav-credenciales">🔑 Credenciales</li>
         <li class="nav-item" data-view="notificaciones" id="nav-notificaciones">🔔 Notificaciones</li>
@@ -182,6 +183,17 @@
           </div>
         </div>
         <div id="lista-reservas" class="list"></div>
+      </section>
+
+      <!-- ============================= VIAJES COMPLETADOS ============================= -->
+      <section id="view-completados" class="view">
+        <div class="view-header">
+          <h2>💼 Viajes Completados</h2>
+        </div>
+        <p style="color: var(--muted); font-size: 0.9rem; margin-bottom: 1rem;">
+          Historial de viajes que ya han finalizado. Muestra la recaudación y los pasajeros confirmados.
+        </p>
+        <div id="lista-completados" class="list"></div>
       </section>
 
       <!-- ============================= CLIENTES ============================= -->
@@ -456,6 +468,40 @@
     </div>
   </div>
 
+  <!-- ============================= MODAL DETALLE VIAJE COMPLETADO ============================= -->
+  <div class="modal-overlay" id="modal-detalle-completado">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-titulo-detalle">Detalle del Viaje</h3>
+        <button type="button" data-close-modal="modal-detalle-completado" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="detalle-resumen" style="background:#f8fafc; padding:1rem; border-radius:8px; margin-bottom:1rem;">
+          <!-- Resumen del viaje inyectado por JS -->
+        </div>
+        <h4 style="margin-bottom:0.5rem; color:var(--primary);">👥 Lista de Pasajeros</h4>
+        <div style="overflow-x:auto;">
+          <table style="width:100%; border-collapse: collapse; font-size:0.85rem;">
+            <thead>
+              <tr style="background:#f1f5f9; text-align:left;">
+                <th style="padding:0.5rem; border-bottom:2px solid var(--border);">Nombre</th>
+                <th style="padding:0.5rem; border-bottom:2px solid var(--border);">CI</th>
+                <th style="padding:0.5rem; border-bottom:2px solid var(--border);">Teléfono</th>
+                <th style="padding:0.5rem; border-bottom:2px solid var(--border);">Código</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-pasajeros">
+              <!-- Filas inyectadas por JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-close-modal="modal-detalle-completado">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ============================= TOAST ÚNICO ============================= -->
   <div id="toast" role="status" aria-live="polite"></div>
 
@@ -466,7 +512,6 @@
   <script>
     /* ==========================================================
        TOAST ÚNICO
-       Se cierra solo a los pocos segundos.
        ========================================================== */
     let _toastTimeout = null;
     function mostrarToast(msg, tipo = 'success', duracion = 3500) {
@@ -484,8 +529,6 @@
 
     /* ==========================================================
        PUSH (se dispara desde iniciarPanel en admin.js)
-       Alineado con la firma (forzar = false) del admin.js parcheado
-       y con manejo de permiso denegado.
        ========================================================== */
     function urlBase64ToUint8Array(base64String) {
       const padding = '='.repeat((4 - base64String.length % 4) % 4);
@@ -533,7 +576,6 @@
 
     /* ==========================================================
        GUARDAR CHOFER / CLIENTE / CREDENCIAL
-       (dependen de helpers de admin.js: $, apiFetch, cargarTodo, etc.)
        ========================================================== */
     window.guardarChofer = async () => {
       if (typeof requirePermiso === 'function' && !requirePermiso($('#chofer-id').value ? 'choferes.editar' : 'choferes.crear')) return;
