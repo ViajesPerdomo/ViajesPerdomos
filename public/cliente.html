@@ -452,9 +452,7 @@
       $('#main-app')?.classList.add('active');
     }
 
-    // FIX: reintento único ante 401 antes de limpiar sesión.
-    // Un 401 puede ser un cold start del server o un proxy intermedio;
-    // solo limpiamos sesión si el segundo intento también da 401.
+    // Reintento único ante 401 antes de limpiar sesión.
     async function apiFetch(url, opts = {}) {
       const token = getToken();
       const headers = {
@@ -471,7 +469,6 @@
       }
 
       if (res.status === 401) {
-        // Reintento único por cold start / red
         await new Promise(r => setTimeout(r, 1500));
         try {
           res = await fetch(url, { ...opts, headers });
@@ -522,13 +519,24 @@
     }
     window.refrescarDatos = refrescarDatos;
 
+    // 🩹 PATCH: Filtro para ocultar viajes cuya hora de salida ya pasó
     function aplanarGuaguas() {
       const filas = [];
+      const ahora = new Date(); 
+      
       for (const g of GUAGUAS_AGRUPADAS) {
         if (g.estado !== 'funcionamiento') continue;
         const fechas = Array.isArray(g.fechas) ? g.fechas : [];
         for (const f of fechas) {
           if (!f.fecha) continue;
+
+          if (g.salida) {
+            const fechaHoraSalida = new Date(`${f.fecha}T${g.salida.length === 5 ? g.salida + ':00' : g.salida}`);
+            if (fechaHoraSalida < ahora) {
+              continue; 
+            }
+          }
+
           filas.push({
             placa: g.placa, origen: g.origen || '', destino: g.destino || '',
             precio: g.precio || 0, moneda: g.moneda || 'CUP',
@@ -1224,8 +1232,6 @@
     }
     window.inicializarPush = inicializarPush;
 
-    // FIX 4: solo recargar si ya había un SW controlando la página.
-    // Evita recargas en la primera instalación o en instalaciones huérfanas.
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js').then(reg => {
