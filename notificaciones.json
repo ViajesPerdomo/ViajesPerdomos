@@ -441,5 +441,17 @@
     "fecha": "2026-12-07T14:52:58.895Z",
     "leida": false,
     "informada": false
+  },
+  {
+    "tipo": "info",
+    "mensaje": "Reserva VP-58B9NJ marcada como confirmada.",
+    "cliente": "Gricel",
+    "email": "dgrisel940@gmail.com",
+    "codigoReserva": "VP-58B9NJ",
+    "id": "1796655232042",
+    "fecha": "2026-12-07T14:53:52.042Z",
+    "leida": false,
+    "informada": false,
+    "gestorId": null
   }
 ]
