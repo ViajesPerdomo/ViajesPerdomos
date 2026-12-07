@@ -14,6 +14,11 @@ app.use(cors());
 app.use(express.json({ limit: '20mb' }));
 app.use(express.static(path.join(__dirname, '../public')));
 
+// Ruta para servir el admin en /admin
+app.get('/admin', (req, res) => {
+  res.sendFile(path.join(__dirname, '../public/admin.html'));
+});
+
 // ==========================================
 // CONFIGURACIÓN DE GITHUB
 // ==========================================
@@ -42,8 +47,7 @@ const cache = {
   suscripciones: null
 };
 
-// TTL de caché para evitar datos obsoletos perpetuos
-const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutos
+const CACHE_TTL_MS = 5 * 60 * 1000;
 const cacheTimestamps = {};
 
 // ==========================================
@@ -62,18 +66,11 @@ function normalizarRol(rolRaw) {
 }
 
 // ==========================================
-// SESIONES FIRMADAS (HMAC) — sin estado en memoria
+// SESIONES FIRMADAS (HMAC)
 // ==========================================
-// FIX: antes las sesiones vivían en un Map en RAM y se perdían al reiniciar
-// el proceso (deploy, cold start, crash). Ahora el token es autocontenido y
-// firmado con HMAC-SHA256, así el servidor puede reiniciarse sin invalidar
-// sesiones. SESSION_SECRET debe ser FIJA en el hosting; si no se define, se
-// genera una aleatoria (y entonces cada reinicio invalida los tokens, como antes).
-
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 horas
-
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const SESSION_SECRET = process.env.SESSION_SECRET || (() => {
-  console.warn('⚠️ SESSION_SECRET no definida. Se generará una aleatoria; los tokens se invalidarán en cada reinicio. Define SESSION_SECRET en el hosting.');
+  console.warn('⚠️ SESSION_SECRET no definida. Se generará una aleatoria.');
   return crypto.randomBytes(32).toString('hex');
 })();
 
@@ -88,10 +85,8 @@ function verificarSesion(token) {
   const partes = token.split('.');
   if (partes.length !== 2) return null;
   const [body, sig] = partes;
-  if (!body || !sig) return null;
 
   const esperado = crypto.createHmac('sha256', SESSION_SECRET).update(body).digest('base64url');
-  // Comparación en tiempo constante para evitar timing attacks
   const sigBuf = Buffer.from(sig);
   const espBuf = Buffer.from(esperado);
   if (sigBuf.length !== espBuf.length) return null;
@@ -99,21 +94,13 @@ function verificarSesion(token) {
 
   try {
     const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
-    if (!payload || typeof payload !== 'object') return null;
     if (payload.exp && payload.exp < Date.now()) return null;
     return payload;
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
 
-function crearSesion(payload) {
-  return firmarSesion({ ...payload, exp: Date.now() + SESSION_TTL_MS });
-}
-
-function obtenerSesion(token) {
-  return verificarSesion(token);
-}
+function crearSesion(payload) { return firmarSesion({ ...payload, exp: Date.now() + SESSION_TTL_MS }); }
+function obtenerSesion(token) { return verificarSesion(token); }
 
 // ==========================================
 // PERMISOS
@@ -279,25 +266,18 @@ async function guardarJSON(nombreArchivo, contenidoJSON, shaExistente = null) {
 // ==========================================
 // LÓGICA DE ENVÍO DE NOTIFICACIONES PUSH
 // ==========================================
-
 const PUSH_MAX_REINTENTOS = 3;
 const PUSH_BACKOFF_BASE_MS = 500;
 
 function suscripcionValida(sub) {
   return !!(
-    sub &&
-    typeof sub.endpoint === 'string' &&
-    sub.endpoint.startsWith('https://') &&
-    sub.keys &&
-    typeof sub.keys.p256dh === 'string' &&
-    typeof sub.keys.auth === 'string'
+    sub && typeof sub.endpoint === 'string' && sub.endpoint.startsWith('https://') &&
+    sub.keys && typeof sub.keys.p256dh === 'string' && typeof sub.keys.auth === 'string'
   );
 }
 
 function logPush(evento, data) {
-  try {
-    console.log(JSON.stringify({ ts: new Date().toISOString(), canal: 'push', evento, ...data }));
-  } catch { /* noop */ }
+  try { console.log(JSON.stringify({ ts: new Date().toISOString(), canal: 'push', evento, ...data })); } catch { /* noop */ }
 }
 
 const dormir = (ms) => new Promise(r => setTimeout(r, ms));
@@ -311,16 +291,13 @@ async function eliminarSuscripcionesPorEndpoint(endpointsMuertos) {
       const filtrada = lista.filter(s => !endpointsMuertos.has(s.subscription?.endpoint));
       if (filtrada.length === lista.length) return;
       await guardarJSON('suscripciones', filtrada, actual?.sha);
-      logPush('suscripciones_limpiadas', { eliminadas: lista.length - filtrada.length });
       return;
     } catch (e) {
-      logPush('error_limpieza_suscripciones', { intento, error: e.message });
       await dormir(PUSH_BACKOFF_BASE_MS * (intento + 1));
     }
   }
 }
 
-// Traduce emails ↔ ids de usuario para suscripciones.
 function clavesDeDestinatario(ident) {
   const s = String(ident || '').trim();
   if (!s) return [];
@@ -340,11 +317,7 @@ function expandirDestinatarios(destinatarios) {
 }
 
 async function enviarPushAUsuarios(usuariosIds, titulo, cuerpo, url, opciones = {}) {
-  if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) {
-    logPush('omitido_sin_vapid', { destinatarios: (usuariosIds || []).length });
-    return { enviados: 0, fallidos: 0, eliminadas: 0 };
-  }
-
+  if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) return { enviados: 0, fallidos: 0, eliminadas: 0 };
   const idsSet = expandirDestinatarios(usuariosIds);
   if (!idsSet.size) return { enviados: 0, fallidos: 0, eliminadas: 0 };
 
@@ -356,17 +329,10 @@ async function enviarPushAUsuarios(usuariosIds, titulo, cuerpo, url, opciones = 
     const forzar = opciones.forzarRecarga === true;
     const data = await leerJSON('suscripciones', forzar);
     const lista = data ? data.data : [];
-    if (!lista.length) {
-      logPush('sin_suscripciones', { destinatarios: idsSet.size });
-      return { enviados: 0, fallidos: 0, eliminadas: 0 };
-    }
+    if (!lista.length) return { enviados: 0, fallidos: 0, eliminadas: 0 };
 
     const payload = JSON.stringify({
-      title: titulo,
-      body: cuerpo,
-      url: url || '/',
-      icon: '/icon-192.png',
-      badge: '/badge-72.png',
+      title: titulo, body: cuerpo, url: url || '/', icon: '/icon-192.png', badge: '/badge-72.png',
       ...(opciones.tag ? { tag: opciones.tag } : {})
     });
 
@@ -402,7 +368,6 @@ async function enviarPushAUsuarios(usuariosIds, titulo, cuerpo, url, opciones = 
       if (!suscripcionValida(sub.subscription)) {
         if (ep) endpointsMuertos.add(ep);
         fallidos++;
-        logPush('suscripcion_invalida', { userId: sub.userId });
         continue;
       }
 
@@ -413,26 +378,12 @@ async function enviarPushAUsuarios(usuariosIds, titulo, cuerpo, url, opciones = 
           enviado = true;
           enviados++;
           endpointsEnviados.add(ep);
-          logPush('enviado', { userId: sub.userId, intento });
           break;
         } catch (error) {
           const status = error?.statusCode;
-
-          if (status === 404 || status === 410) {
-            endpointsMuertos.add(ep);
-            logPush('suscripcion_muerta', { userId: sub.userId, status });
-            break;
-          }
-
-          if (status === 401 || status === 403) {
-            logPush('error_vapid', { userId: sub.userId, status, mensaje: error.message });
-            break;
-          }
-
-          if (status === 413) {
-            logPush('payload_demasiado_grande', { userId: sub.userId });
-            break;
-          }
+          if (status === 404 || status === 410) { endpointsMuertos.add(ep); break; }
+          if (status === 401 || status === 403) break;
+          if (status === 413) break;
 
           const reintentable = status === 429 || !status || status >= 500;
           if (reintentable && intento < PUSH_MAX_REINTENTOS - 1) {
@@ -442,35 +393,24 @@ async function enviarPushAUsuarios(usuariosIds, titulo, cuerpo, url, opciones = 
               const seg = parseInt(retryAfter, 10);
               if (!Number.isNaN(seg) && seg > 0) espera = Math.min(seg * 1000, 30_000);
             }
-            logPush('reintento', { userId: sub.userId, status, espera });
             await dormir(espera);
             continue;
           }
-
-          logPush('fallo_definitivo', { userId: sub.userId, status, mensaje: error.message });
           break;
         }
       }
-
       if (!enviado) fallidos++;
     }
-  } catch (e) {
-    logPush('error_general', { error: e.message });
-  }
+  } catch (e) { logPush('error_general', { error: e.message }); }
 
-  if (endpointsMuertos.size) {
-    await eliminarSuscripcionesPorEndpoint(endpointsMuertos);
-  }
-
+  if (endpointsMuertos.size) await eliminarSuscripcionesPorEndpoint(endpointsMuertos);
   return { enviados, fallidos, eliminadas: endpointsMuertos.size };
 }
 
 async function idsAdmins() {
   try {
     const data = await leerJSON('credenciales');
-    return (data?.data || [])
-      .filter(c => normalizarRol(c.rol) === 'admin')
-      .map(c => String(c.id));
+    return (data?.data || []).filter(c => normalizarRol(c.rol) === 'admin').map(c => String(c.id));
   } catch { return []; }
 }
 
@@ -480,17 +420,11 @@ async function notificarClientesDeGuagua(placa, titulo, cuerpo) {
     const reservas = reservasData?.data || [];
     const estadosActivos = ['pendiente', 'confirmada'];
     const emails = new Set(
-      reservas
-        .filter(r => String(r.guaguaId) === String(placa) && estadosActivos.includes(r.estado))
-        .map(r => norm(r.email))
-        .filter(Boolean)
+      reservas.filter(r => String(r.guaguaId) === String(placa) && estadosActivos.includes(r.estado))
+        .map(r => norm(r.email)).filter(Boolean)
     );
-    if (emails.size) {
-      await enviarPushAUsuarios([...emails], titulo, cuerpo, '/');
-    }
-  } catch (e) {
-    logPush('error_notificar_clientes_guagua', { placa, error: e.message });
-  }
+    if (emails.size) await enviarPushAUsuarios([...emails], titulo, cuerpo, '/');
+  } catch (e) { logPush('error_notificar_clientes_guagua', { placa, error: e.message }); }
 }
 
 // ==========================================
@@ -564,6 +498,77 @@ async function migrarAOwnerId() {
   } catch (e) { console.error('⚠️ Error en migración:', e.message); }
 }
 
+// ==========================================
+// 🩹 NUEVA LÓGICA: PROCESAR VIAJES PASADOS
+// ==========================================
+async function procesarViajesPasados() {
+  console.log('⏳ Ejecutando barrido automático de viajes pasados...');
+  try {
+    const guaguasData = await leerJSON('guaguas', true);
+    const reservasData = await leerJSON('reservas', true);
+    if (!guaguasData || !reservasData) return;
+
+    const guaguas = migrarGuaguasSiNecesario(guaguasData.data).lista;
+    const reservas = reservasData.data;
+    const ahora = new Date();
+    let cambiosReservas = 0;
+    let cambiosGuaguas = 0;
+
+    for (const g of guaguas) {
+      for (const f of g.fechas) {
+        if (!f.fecha || !g.salida) continue;
+
+        const horaSalida = g.salida.trim();
+        // Construimos la fecha y hora exacta: YYYY-MM-DDTHH:MM:00
+        const fechaHoraSalida = new Date(`${f.fecha}T${horaSalida.length === 5 ? horaSalida + ':00' : horaSalida}`);
+        if (isNaN(fechaHoraSalida.getTime())) continue; // Si la fecha/hora es inválida, saltar
+
+        // Sumamos la duración en horas
+        const duracionMs = (Number(g.duracion) || 0) * 60 * 60 * 1000;
+        const fechaHoraLlegada = new Date(fechaHoraSalida.getTime() + duracionMs);
+
+        // Si el viaje ya terminó
+        if (ahora > fechaHoraLlegada) {
+          // Buscamos reservas afectadas para esta guagua y fecha
+          for (let i = 0; i < reservas.length; i++) {
+            const r = reservas[i];
+            if (String(r.guaguaId) === String(g.placa) && r.fechaViaje === f.fecha) {
+              
+              if (r.estado === 'confirmada') {
+                reservas[i].estado = 'completada';
+                cambiosReservas++;
+              } 
+              else if (r.estado === 'pendiente') {
+                reservas[i].estado = 'cancelada_admin';
+                reservas[i].motivoCancelacion = 'El administrador nunca confirmó esta reserva antes de la salida.';
+                
+                // Devolvemos los asientos a la guagua
+                f.asientosDisp = (f.asientosDisp ?? 0) + Number(r.cantidad || 0);
+                cambiosGuaguas++;
+                cambiosReservas++;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (cambiosReservas > 0) {
+      await guardarJSON('reservas', reservas, reservasData.sha);
+      console.log(`✅ Barrido: ${cambiosReservas} reservas actualizadas.`);
+    }
+    if (cambiosGuaguas > 0) {
+      await guardarJSON('guaguas', guaguas, guaguasData.sha);
+      console.log(`✅ Barrido: Asientos devueltos en ${cambiosGuaguas} fechas.`);
+    }
+    if (cambiosReservas === 0 && cambiosGuaguas === 0) {
+      console.log('✅ Barrido: No hubo viajes que procesar.');
+    }
+  } catch (error) {
+    console.error('❌ Error en el barrido automático:', error.message);
+  }
+}
+
 async function inicializarDatos() {
   try {
     console.log('🔄 Iniciando comprobación de datos...');
@@ -595,6 +600,10 @@ async function inicializarDatos() {
 
     await migrarAOwnerId();
     console.log('🎉 Inicialización completada.');
+
+    // 🩹 Ejecutamos el barrido al arrancar (por si el server estuvo apagado)
+    await procesarViajesPasados();
+
   } catch (error) {
     console.error('⚠️ Error crítico inicializando datos:', error.message);
   }
@@ -603,21 +612,15 @@ async function inicializarDatos() {
 // ==========================================
 // ENDPOINTS: PUSH NOTIFICATIONS
 // ==========================================
-app.get('/api/push/vapid-public-key', (req, res) => {
-  res.json({ publicKey: VAPID_PUBLIC_KEY || '' });
-});
+app.get('/api/push/vapid-public-key', (req, res) => { res.json({ publicKey: VAPID_PUBLIC_KEY || '' }); });
 
 app.post('/api/push/subscribe', requireAuth, async (req, res) => {
   try {
     const { subscription } = req.body;
-    if (!suscripcionValida(subscription)) {
-      return res.status(400).json({ error: 'Suscripción inválida (endpoint o keys faltantes)' });
-    }
+    if (!suscripcionValida(subscription)) return res.status(400).json({ error: 'Suscripción inválida' });
 
     const actual = await leerJSON('suscripciones', true);
     const lista = actual ? actual.data : [];
-    const sha = actual ? actual.sha : null;
-
     let userId = String(req.sesion.id);
     let email = null;
     if (req.sesion.rol === 'cliente') {
@@ -626,29 +629,17 @@ app.post('/api/push/subscribe', requireAuth, async (req, res) => {
     }
 
     const filtrada = lista.filter(s => s.subscription?.endpoint !== subscription.endpoint);
-    filtrada.push({
-      userId,
-      email,
-      rol: req.sesion.rol,
-      subscription,
-      fecha: new Date().toISOString()
-    });
+    filtrada.push({ userId, email, rol: req.sesion.rol, subscription, fecha: new Date().toISOString() });
 
-    await guardarJSON('suscripciones', filtrada, sha);
+    await guardarJSON('suscripciones', filtrada, actual?.sha);
     res.status(201).json({ ok: true });
-  } catch (e) {
-    logPush('error_subscribe', { error: e.message });
-    res.status(500).json({ error: 'Error al guardar suscripción' });
-  }
+  } catch (e) { res.status(500).json({ error: 'Error al guardar suscripción' }); }
 });
 
-// Endpoint para re-suscripción desde el SW (pushsubscriptionchange)
 app.post('/api/push/resubscribe', async (req, res) => {
   try {
     const { subscription, oldEndpoint, token: tokenBody } = req.body || {};
-    if (!suscripcionValida(subscription)) {
-      return res.status(400).json({ error: 'Suscripción inválida' });
-    }
+    if (!suscripcionValida(subscription)) return res.status(400).json({ error: 'Suscripción inválida' });
 
     const header = req.headers.authorization || '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : (tokenBody || null);
@@ -656,42 +647,19 @@ app.post('/api/push/resubscribe', async (req, res) => {
 
     const actual = await leerJSON('suscripciones', true);
     const lista = actual ? actual.data : [];
-    const sha = actual ? actual.sha : null;
-
-    const filtrada = lista.filter(s =>
-      s.subscription?.endpoint !== subscription.endpoint &&
-      (!oldEndpoint || s.subscription?.endpoint !== oldEndpoint)
-    );
+    const filtrada = lista.filter(s => s.subscription?.endpoint !== subscription.endpoint && (!oldEndpoint || s.subscription?.endpoint !== oldEndpoint));
 
     let userId, email, rol;
     if (sesion) {
       rol = sesion.rol;
-      if (sesion.rol === 'cliente') {
-        userId = norm(sesion.email);
-        email = norm(sesion.email);
-      } else {
-        userId = String(sesion.id);
-      }
-    } else {
-      userId = null;
-      rol = 'desconocido';
-    }
+      if (sesion.rol === 'cliente') { userId = norm(sesion.email); email = norm(sesion.email); }
+      else { userId = String(sesion.id); }
+    } else { userId = null; rol = 'desconocido'; }
 
-    filtrada.push({
-      userId,
-      email,
-      rol,
-      subscription,
-      fecha: new Date().toISOString(),
-      resuscrita: true
-    });
-
-    await guardarJSON('suscripciones', filtrada, sha);
+    filtrada.push({ userId, email, rol, subscription, fecha: new Date().toISOString(), resuscrita: true });
+    await guardarJSON('suscripciones', filtrada, actual?.sha);
     res.status(201).json({ ok: true });
-  } catch (e) {
-    logPush('error_resubscribe', { error: e.message });
-    res.status(500).json({ error: 'Error al re-suscribir' });
-  }
+  } catch (e) { res.status(500).json({ error: 'Error al re-suscribir' }); }
 });
 
 app.post('/api/push/unsubscribe', requireAuth, async (req, res) => {
@@ -702,12 +670,9 @@ app.post('/api/push/unsubscribe', requireAuth, async (req, res) => {
     const actual = await leerJSON('suscripciones', true);
     const lista = actual ? actual.data : [];
     const filtrada = lista.filter(s => s.subscription?.endpoint !== endpoint);
-
     await guardarJSON('suscripciones', filtrada, actual?.sha);
     res.json({ ok: true });
-  } catch (e) {
-    res.status(500).json({ error: 'Error al eliminar suscripción' });
-  }
+  } catch (e) { res.status(500).json({ error: 'Error al eliminar suscripción' }); }
 });
 
 // ==========================================
@@ -748,11 +713,9 @@ app.post('/api/auth/register', rateLimitAuth, async (req, res) => {
     const credData = await leerJSON('credenciales');
     const credenciales = credData ? credData.data : [];
     let gestorEncontrado = null;
-    if (gestorId) {
-      gestorEncontrado = credenciales.find(c => normalizarRol(c.rol) === 'gestor' && String(c.id) === String(gestorId));
-    } else if (gestorCodigo) {
-      gestorEncontrado = credenciales.find(c => normalizarRol(c.rol) === 'gestor' && norm(c.usuario) === norm(gestorCodigo));
-    }
+    if (gestorId) gestorEncontrado = credenciales.find(c => normalizarRol(c.rol) === 'gestor' && String(c.id) === String(gestorId));
+    else if (gestorCodigo) gestorEncontrado = credenciales.find(c => normalizarRol(c.rol) === 'gestor' && norm(c.usuario) === norm(gestorCodigo));
+    
     if (!gestorEncontrado) return res.status(400).json({ error: 'Gestor no válido' });
 
     const data = await leerJSON('usuarios', true);
@@ -768,11 +731,7 @@ app.post('/api/auth/register', rateLimitAuth, async (req, res) => {
   } catch { res.status(500).json({ error: 'Error al registrar' }); }
 });
 
-app.post('/api/auth/logout', requireAuth, (req, res) => {
-  // Con tokens firmados el logout es stateless: el cliente borra su token.
-  // No hay estado en el servidor que borrar. Respondemos ok igualmente.
-  res.json({ ok: true });
-});
+app.post('/api/auth/logout', requireAuth, (req, res) => { res.json({ ok: true }); });
 
 // ==========================================
 // GESTORES
@@ -972,7 +931,6 @@ app.put('/api/guaguas/:placa', requireAuth, requirePermiso('guaguas.editar'), as
     if (idx === -1) return res.status(404).json({ error: 'No encontrada' });
 
     const estadoAnterior = lista[idx].estado;
-
     ['origen', 'destino', 'precio', 'moneda', 'salida', 'duracion', 'asientos', 'estado', 'motivoTaller', 'imagen'].forEach(c => {
       if (req.body[c] != null) lista[idx][c] = req.body[c];
     });
@@ -980,11 +938,7 @@ app.put('/api/guaguas/:placa', requireAuth, requirePermiso('guaguas.editar'), as
 
     const estadoNuevo = lista[idx].estado;
     if (estadoNuevo === 'taller' && estadoAnterior !== 'taller') {
-      await notificarClientesDeGuagua(
-        lista[idx].placa,
-        'Viajes Perdomo',
-        `La guagua de tu ruta ${lista[idx].origen} → ${lista[idx].destino} entró en taller. Te contactaremos para reprogramar.`
-      );
+      await notificarClientesDeGuagua(lista[idx].placa, 'Viajes Perdomo', `La guagua de tu ruta ${lista[idx].origen} → ${lista[idx].destino} entró en taller. Te contactaremos para reprogramar.`);
     }
 
     res.json(lista[idx]);
@@ -1014,12 +968,7 @@ app.put('/api/guaguas/:placa/cambiar-placa', requireAuth, requirePermiso('guagua
       }
     } catch (e) { }
 
-    await notificarClientesDeGuagua(
-      nuevaPlaca,
-      'Viajes Perdomo',
-      `La guagua de tu reserva cambió de placa a ${nuevaPlaca}. Tu reserva sigue vigente.`
-    );
-
+    await notificarClientesDeGuagua(nuevaPlaca, 'Viajes Perdomo', `La guagua de tu reserva cambió de placa a ${nuevaPlaca}. Tu reserva sigue vigente.`);
     res.json(lista[idx]);
   } catch (error) { res.status(500).json({ error: 'Error al cambiar placa' }); }
 });
@@ -1101,12 +1050,7 @@ app.post('/api/reservas', requireAuth, async (req, res) => {
     if (nuevaReserva.gestorId) destinatarios.push(String(nuevaReserva.gestorId));
 
     if (destinatarios.length > 0) {
-      await enviarPushAUsuarios(
-        destinatarios,
-        'Nueva Reserva 🚌',
-        `${nuevaReserva.nombre} reservó ${cantidadNum} asiento(s) para el ${fechaViaje}.`,
-        '/'
-      );
+      await enviarPushAUsuarios(destinatarios, 'Nueva Reserva 🚌', `${nuevaReserva.nombre} reservó ${cantidadNum} asiento(s) para el ${fechaViaje}.`, '/');
     }
 
     res.status(201).json(nuevaReserva);
@@ -1121,19 +1065,11 @@ app.put('/api/reservas/:id', requireAuth, async (req, res) => {
     if (index === -1) return res.status(404).json({ error: 'No encontrada' });
 
     if (req.sesion.rol === 'cliente') {
-      if (norm(reservas[index].email) !== norm(req.sesion.email)) {
-        return res.status(403).json({ error: 'Esta reserva no te pertenece' });
-      }
-      if (req.body.estado !== 'cancelada') {
-        return res.status(403).json({ error: 'Los clientes solo pueden cancelar sus reservas' });
-      }
+      if (norm(reservas[index].email) !== norm(req.sesion.email)) return res.status(403).json({ error: 'Esta reserva no te pertenece' });
+      if (req.body.estado !== 'cancelada') return res.status(403).json({ error: 'Los clientes solo pueden cancelar sus reservas' });
     } else {
-      if (!puedeRol(req.sesion.rol, 'reservas.gestionar')) {
-        return res.status(403).json({ error: 'Sin permiso para gestionar reservas' });
-      }
-      if (req.sesion.rol === 'gestor' && String(reservas[index].gestorId) !== String(req.sesion.id)) {
-        return res.status(403).json({ error: 'Esta reserva no pertenece a tus clientes' });
-      }
+      if (!puedeRol(req.sesion.rol, 'reservas.gestionar')) return res.status(403).json({ error: 'Sin permiso para gestionar reservas' });
+      if (req.sesion.rol === 'gestor' && String(reservas[index].gestorId) !== String(req.sesion.id)) return res.status(403).json({ error: 'Esta reserva no pertenece a tus clientes' });
     }
 
     const estadoAnterior = reservas[index].estado;
@@ -1160,11 +1096,8 @@ app.put('/api/reservas/:id', requireAuth, async (req, res) => {
 
     if (estadoAnterior !== estadoNuevo) {
       const mensajes = {
-        confirmada: 'CONFIRMADA ✅',
-        cancelada: 'CANCELADA ❌',
-        cancelada_admin: 'CANCELADA por administración ❌',
-        rechazada: 'RECHAZADA ⚠️',
-        completada: 'COMPLETADA ✔️'
+        confirmada: 'CONFIRMADA ✅', cancelada: 'CANCELADA ❌', cancelada_admin: 'CANCELADA por administración ❌',
+        rechazada: 'RECHAZADA ⚠️', completada: 'COMPLETADA ✔️'
       };
       const accion = mensajes[estadoNuevo] || `CAMBIADA A ${estadoNuevo.toUpperCase()}`;
       const reserva = reservas[index];
@@ -1179,21 +1112,10 @@ app.put('/api/reservas/:id', requireAuth, async (req, res) => {
         const destinatarios = [...(await idsAdmins())];
         if (reserva.gestorId) destinatarios.push(String(reserva.gestorId));
         if (destinatarios.length) {
-          await enviarPushAUsuarios(
-            destinatarios,
-            'Reserva cancelada por el cliente',
-            `${reserva.nombre} canceló su reserva para el ${fechaFormateada}.`,
-            '/'
-          );
+          await enviarPushAUsuarios(destinatarios, 'Reserva cancelada por el cliente', `${reserva.nombre} canceló su reserva para el ${fechaFormateada}.`, '/');
         }
       } else {
-        await enviarPushAUsuarios(
-          [norm(reserva.email)],
-          'Viajes Perdomo',
-          `${reserva.nombre}, tu reserva para el ${fechaFormateada} ha sido ${accion}.`,
-          '/',
-          { tag: `reserva-${reserva.id}-${estadoNuevo}` }
-        );
+        await enviarPushAUsuarios([norm(reserva.email)], 'Viajes Perdomo', `${reserva.nombre}, tu reserva para el ${fechaFormateada} ha sido ${accion}.`, '/', { tag: `reserva-${reserva.id}-${estadoNuevo}` });
       }
     }
 
@@ -1224,12 +1146,7 @@ app.delete('/api/reservas/:id', requireAuth, requirePermiso('reservas.eliminar')
     await guardarJSON('reservas', reservas.filter(r => r.id !== req.params.id), reservasData.sha);
 
     if (reserva.email) {
-      await enviarPushAUsuarios(
-        [norm(reserva.email)],
-        'Viajes Perdomo',
-        `${reserva.nombre}, tu reserva para el ${reserva.fechaViaje} fue eliminada por administración.`,
-        '/'
-      );
+      await enviarPushAUsuarios([norm(reserva.email)], 'Viajes Perdomo', `${reserva.nombre}, tu reserva para el ${reserva.fechaViaje} fue eliminada por administración.`, '/');
     }
 
     res.json({ ok: true });
@@ -1266,42 +1183,22 @@ app.post('/api/notificaciones', requireAuth, requirePermiso('notificaciones.marc
     const actual = await leerJSON('notificaciones', true);
     const lista = actual ? actual.data : [];
 
-    const gestorId = req.sesion.rol === 'gestor'
-      ? String(req.sesion.id)
-      : (req.body.gestorId || null);
-
-    const nueva = {
-      ...req.body,
-      id: Date.now().toString(),
-      fecha: new Date().toISOString(),
-      leida: false,
-      informada: false,
-      gestorId
-    };
+    const gestorId = req.sesion.rol === 'gestor' ? String(req.sesion.id) : (req.body.gestorId || null);
+    const nueva = { ...req.body, id: Date.now().toString(), fecha: new Date().toISOString(), leida: false, informada: false, gestorId };
     lista.push(nueva);
     await guardarJSON('notificaciones', lista, actual?.sha);
 
     const destinatarios = new Set();
-
     if (req.body.email) destinatarios.add(norm(req.body.email));
     if (gestorId) destinatarios.add(String(gestorId));
-    if (req.body.paraAdmins) {
-      for (const id of await idsAdmins()) destinatarios.add(id);
-    }
+    if (req.body.paraAdmins) { for (const id of await idsAdmins()) destinatarios.add(id); }
 
     if (destinatarios.size) {
-      await enviarPushAUsuarios(
-        [...destinatarios],
-        'Viajes Perdomo',
-        req.body.mensaje || 'Tienes una nueva notificación.',
-        req.body.url || '/'
-      );
+      await enviarPushAUsuarios([...destinatarios], 'Viajes Perdomo', req.body.mensaje || 'Tienes una nueva notificación.', req.body.url || '/');
     }
 
     res.status(201).json(nueva);
-  } catch (e) {
-    res.status(500).json({ error: 'Error al crear notificación' });
-  }
+  } catch (e) { res.status(500).json({ error: 'Error al crear notificación' }); }
 });
 
 app.put('/api/notificaciones/:id', requireAuth, requirePermiso('notificaciones.marcar'), async (req, res) => {
@@ -1376,14 +1273,18 @@ app.get('/api/diagnostico/sesion', requireAuth, async (req, res) => {
   } catch (e) { res.status(500).json({ error: 'Error en diagnóstico', detalle: e.message }); }
 });
 
-// Ruta para servir el admin en /admin/
-app.get('/admin', (req, res) => {
-  res.sendFile(path.join(__dirname, '../public/admin.html'));
-});
 // ==========================================
-// ARRANQUE
+// ARRANQUE Y CRON JOB
 // ==========================================
 const PORT = process.env.PORT || 3000;
+
 inicializarDatos().then(() => {
-  app.listen(PORT, () => console.log(`🚀 Servidor en puerto ${PORT}`));
+  app.listen(PORT, () => {
+    console.log(`🚀 Servidor en puerto ${PORT}`);
+    
+    // 🩹 Ejecutar el barrido cada 1 hora (3600000 ms)
+    setInterval(() => {
+      procesarViajesPasados().catch(err => console.error('Error en setInterval:', err));
+    }, 60 * 60 * 1000);
+  });
 });
