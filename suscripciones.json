@@ -14,20 +14,6 @@
     "fecha": "2026-12-07T17:38:12.812Z"
   },
   {
-    "userId": "1794278984333",
-    "email": null,
-    "rol": "admin",
-    "subscription": {
-      "endpoint": "https://fcm.googleapis.com/fcm/send/cVunu2FSuM0:APA91bHHLeIVfM-pUR2QvMl1HFUEBXFPhHwwpUAo7wAoqQd1weKaLdDob8o1YwdwdKsOdUH_U4CfbV8_5WsjtTt3HT8cQSYmH9ZHiUM97xVHqJEc_LmQjSDpxswaH5nkAiD4iyDD2KTX",
-      "expirationTime": null,
-      "keys": {
-        "p256dh": "BEXRfqJ2dd2v-70z6wUzv1ijbAbfAyKSP5cyPu3Fy8QSu1qXiNq4S3zMHQYbij8x7v8pg8aeaq9yxYgjuWJ40Yk",
-        "auth": "UMNxcr1Cx5ghK1Ts72eEBQ"
-      }
-    },
-    "fecha": "2026-12-07T17:40:25.376Z"
-  },
-  {
     "userId": "dgrisel940@gmail.com",
     "email": "dgrisel940@gmail.com",
     "rol": "cliente",
@@ -40,5 +26,19 @@
       }
     },
     "fecha": "2026-12-07T17:41:05.837Z"
+  },
+  {
+    "userId": "1794278984333",
+    "email": null,
+    "rol": "admin",
+    "subscription": {
+      "endpoint": "https://fcm.googleapis.com/fcm/send/cVunu2FSuM0:APA91bHHLeIVfM-pUR2QvMl1HFUEBXFPhHwwpUAo7wAoqQd1weKaLdDob8o1YwdwdKsOdUH_U4CfbV8_5WsjtTt3HT8cQSYmH9ZHiUM97xVHqJEc_LmQjSDpxswaH5nkAiD4iyDD2KTX",
+      "expirationTime": null,
+      "keys": {
+        "p256dh": "BEXRfqJ2dd2v-70z6wUzv1ijbAbfAyKSP5cyPu3Fy8QSu1qXiNq4S3zMHQYbij8x7v8pg8aeaq9yxYgjuWJ40Yk",
+        "auth": "UMNxcr1Cx5ghK1Ts72eEBQ"
+      }
+    },
+    "fecha": "2026-12-07T17:41:56.021Z"
   }
 ]
