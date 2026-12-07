@@ -453,5 +453,17 @@
     "leida": false,
     "informada": false,
     "gestorId": null
+  },
+  {
+    "tipo": "info",
+    "mensaje": "Reserva VP-7XJZ3J marcada como confirmada.",
+    "cliente": "Gricel",
+    "email": "dgrisel940@gmail.com",
+    "codigoReserva": "VP-7XJZ3J",
+    "id": "1796655252937",
+    "fecha": "2026-12-07T14:54:12.937Z",
+    "leida": false,
+    "informada": false,
+    "gestorId": null
   }
 ]
