@@ -2,7 +2,7 @@
   "name": "Viajes Perdomo Admin",
   "short_name": "VP Admin",
   "description": "Panel de administración de Viajes Perdomo",
-  "start_url": "/admin",
+  "start_url": "/admin.html",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
@@ -34,13 +34,13 @@
     {
       "name": "Reservas",
       "short_name": "Reservas",
-      "url": "/admin#reservas",
+      "url": "/admin.html#reservas",
       "icons": [{ "src": "/icon-admin-192.png", "sizes": "192x192" }]
     },
     {
       "name": "Notificaciones",
       "short_name": "Notifs",
-      "url": "/admin#notificaciones",
+      "url": "/admin.html#notificaciones",
       "icons": [{ "src": "/icon-admin-192.png", "sizes": "192x192" }]
     }
   ]
