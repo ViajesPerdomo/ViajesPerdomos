@@ -674,6 +674,7 @@
         out.textContent = 'Error: ' + e.message;
       }
     };
+    navigator.serviceWorker.register('/sw-admin.js', { scope: '/admin' })
   </script>
 </body>
 </html>
