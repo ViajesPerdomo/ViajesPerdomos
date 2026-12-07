@@ -28,7 +28,8 @@
     "codigo": "VP-1H6S8Q",
     "total": 20000,
     "moneda": "CUP",
-    "estado": "confirmada",
-    "createdAt": "2026-12-07T15:00:29.952Z"
+    "estado": "cancelada_admin",
+    "createdAt": "2026-12-07T15:00:29.952Z",
+    "motivoCancelacion": "F"
   }
 ]
