@@ -462,7 +462,7 @@
     "codigoReserva": "VP-7XJZ3J",
     "id": "1796655252937",
     "fecha": "2026-12-07T14:54:12.937Z",
-    "leida": false,
+    "leida": true,
     "informada": false,
     "gestorId": null
   }
