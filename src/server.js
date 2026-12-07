@@ -42,7 +42,7 @@ const cache = {
   suscripciones: null
 };
 
-// 🩹 PATCH: TTL de caché para evitar datos obsoletos perpetuos (p. ej. admins nuevos)
+// TTL de caché para evitar datos obsoletos perpetuos
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutos
 const cacheTimestamps = {};
 
@@ -62,27 +62,58 @@ function normalizarRol(rolRaw) {
 }
 
 // ==========================================
-// SESIONES
+// SESIONES FIRMADAS (HMAC) — sin estado en memoria
 // ==========================================
-const SESIONES = new Map();
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+// FIX: antes las sesiones vivían en un Map en RAM y se perdían al reiniciar
+// el proceso (deploy, cold start, crash). Ahora el token es autocontenido y
+// firmado con HMAC-SHA256, así el servidor puede reiniciarse sin invalidar
+// sesiones. SESSION_SECRET debe ser FIJA en el hosting; si no se define, se
+// genera una aleatoria (y entonces cada reinicio invalida los tokens, como antes).
+
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 horas
+
+const SESSION_SECRET = process.env.SESSION_SECRET || (() => {
+  console.warn('⚠️ SESSION_SECRET no definida. Se generará una aleatoria; los tokens se invalidarán en cada reinicio. Define SESSION_SECRET en el hosting.');
+  return crypto.randomBytes(32).toString('hex');
+})();
+
+function firmarSesion(payload) {
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(body).digest('base64url');
+  return `${body}.${sig}`;
+}
+
+function verificarSesion(token) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  const partes = token.split('.');
+  if (partes.length !== 2) return null;
+  const [body, sig] = partes;
+  if (!body || !sig) return null;
+
+  const esperado = crypto.createHmac('sha256', SESSION_SECRET).update(body).digest('base64url');
+  // Comparación en tiempo constante para evitar timing attacks
+  const sigBuf = Buffer.from(sig);
+  const espBuf = Buffer.from(esperado);
+  if (sigBuf.length !== espBuf.length) return null;
+  if (!crypto.timingSafeEqual(sigBuf, espBuf)) return null;
+
+  try {
+    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    if (!payload || typeof payload !== 'object') return null;
+    if (payload.exp && payload.exp < Date.now()) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
 
 function crearSesion(payload) {
-  const token = crypto.randomUUID();
-  SESIONES.set(token, { ...payload, exp: Date.now() + SESSION_TTL_MS });
-  return token;
+  return firmarSesion({ ...payload, exp: Date.now() + SESSION_TTL_MS });
 }
+
 function obtenerSesion(token) {
-  if (!token) return null;
-  const s = SESIONES.get(token);
-  if (!s) return null;
-  if (s.exp < Date.now()) { SESIONES.delete(token); return null; }
-  return s;
+  return verificarSesion(token);
 }
-setInterval(() => {
-  const ahora = Date.now();
-  for (const [t, s] of SESIONES) if (s.exp < ahora) SESIONES.delete(t);
-}, 10 * 60 * 1000);
 
 // ==========================================
 // PERMISOS
@@ -188,7 +219,6 @@ const githubApi = async (endpoint, options = {}) => {
   return res;
 };
 
-// 🩹 PATCH: TTL de caché — si la entrada es vieja, se recarga aunque no se fuerce
 async function leerJSON(nombreArchivo, forzarRecarga = false) {
   try {
     const entrada = cache[nombreArchivo];
@@ -272,7 +302,6 @@ function logPush(evento, data) {
 
 const dormir = (ms) => new Promise(r => setTimeout(r, ms));
 
-// Elimina suscripciones muertas de forma idempotente POR ENDPOINT.
 async function eliminarSuscripcionesPorEndpoint(endpointsMuertos) {
   if (!endpointsMuertos.size) return;
   for (let intento = 0; intento < 3; intento++) {
@@ -291,21 +320,17 @@ async function eliminarSuscripcionesPorEndpoint(endpointsMuertos) {
   }
 }
 
-// 🩹 PATCH: helper que traduce emails ↔ ids de usuario para suscripciones.
-// Acepta cualquier identificador y devuelve el conjunto de claves por las que
-// puede estar guardada una suscripción (userId o email normalizado).
+// Traduce emails ↔ ids de usuario para suscripciones.
 function clavesDeDestinatario(ident) {
   const s = String(ident || '').trim();
   if (!s) return [];
   const claves = new Set([s]);
   const n = norm(s);
   claves.add(n);
-  // Si parece email, añadimos también la forma normalizada
   if (n.includes('@')) claves.add(n);
   return [...claves];
 }
 
-// 🩹 PATCH: normaliza destinatarios a un Set de claves (ids + emails)
 function expandirDestinatarios(destinatarios) {
   const set = new Set();
   for (const d of destinatarios || []) {
@@ -314,24 +339,20 @@ function expandirDestinatarios(destinatarios) {
   return set;
 }
 
-// 🩹 PATCH: default forzarRecarga = false (usar caché salvo que se pida)
-// 🩹 PATCH: deduplicación global de endpoints
 async function enviarPushAUsuarios(usuariosIds, titulo, cuerpo, url, opciones = {}) {
   if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) {
     logPush('omitido_sin_vapid', { destinatarios: (usuariosIds || []).length });
     return { enviados: 0, fallidos: 0, eliminadas: 0 };
   }
 
-  // Expandimos ids/emails a claves coincidentes
   const idsSet = expandirDestinatarios(usuariosIds);
   if (!idsSet.size) return { enviados: 0, fallidos: 0, eliminadas: 0 };
 
   let enviados = 0, fallidos = 0;
   const endpointsMuertos = new Set();
-  const endpointsEnviados = new Set(); // 🩹 dedupe global
+  const endpointsEnviados = new Set();
 
   try {
-    // 🩹 default: NO forzar recarga (usar caché). Forzar solo si se indica.
     const forzar = opciones.forzarRecarga === true;
     const data = await leerJSON('suscripciones', forzar);
     const lista = data ? data.data : [];
@@ -346,11 +367,9 @@ async function enviarPushAUsuarios(usuariosIds, titulo, cuerpo, url, opciones = 
       url: url || '/',
       icon: '/icon-192.png',
       badge: '/badge-72.png',
-      // 🩹 permitir tag opcional desde el servidor
       ...(opciones.tag ? { tag: opciones.tag } : {})
     });
 
-    // 🩹 Pre-indexamos suscripciones por clave para búsqueda O(1)
     const porClave = new Map();
     for (const s of lista) {
       const claves = new Set();
@@ -363,7 +382,6 @@ async function enviarPushAUsuarios(usuariosIds, titulo, cuerpo, url, opciones = 
       }
     }
 
-    // Recolectamos suscripciones destino (sin duplicar endpoints)
     const destinos = [];
     const endpointsVistos = new Set();
     for (const clave of idsSet) {
@@ -418,7 +436,6 @@ async function enviarPushAUsuarios(usuariosIds, titulo, cuerpo, url, opciones = 
 
           const reintentable = status === 429 || !status || status >= 500;
           if (reintentable && intento < PUSH_MAX_REINTENTOS - 1) {
-            // 🩹 respetar Retry-After si viene (en segundos)
             let espera = PUSH_BACKOFF_BASE_MS * Math.pow(2, intento);
             const retryAfter = error?.headers?.['retry-after'];
             if (retryAfter) {
@@ -448,7 +465,6 @@ async function enviarPushAUsuarios(usuariosIds, titulo, cuerpo, url, opciones = 
   return { enviados, fallidos, eliminadas: endpointsMuertos.size };
 }
 
-// Helper: IDs de admins
 async function idsAdmins() {
   try {
     const data = await leerJSON('credenciales');
@@ -458,12 +474,10 @@ async function idsAdmins() {
   } catch { return []; }
 }
 
-// Notifica a los clientes con reservas activas en una guagua concreta
 async function notificarClientesDeGuagua(placa, titulo, cuerpo) {
   try {
     const reservasData = await leerJSON('reservas');
     const reservas = reservasData?.data || [];
-    // 🩹 incluimos rechazada y cancelada_admin para coherencia de vocabulario
     const estadosActivos = ['pendiente', 'confirmada'];
     const emails = new Set(
       reservas
@@ -611,7 +625,6 @@ app.post('/api/push/subscribe', requireAuth, async (req, res) => {
       email = norm(req.sesion.email);
     }
 
-    // 🩹 guardamos userId Y email para que el matching sea robusto
     const filtrada = lista.filter(s => s.subscription?.endpoint !== subscription.endpoint);
     filtrada.push({
       userId,
@@ -629,9 +642,7 @@ app.post('/api/push/subscribe', requireAuth, async (req, res) => {
   }
 });
 
-// 🩹 PATCH: endpoint para re-suscripción desde el SW (pushsubscriptionchange)
-// Acepta token por header Authorization (el SW lo recupera de IndexedDB/cookie)
-// o por body. Si no hay token, acepta la nueva suscripción huérfana para no perderla.
+// Endpoint para re-suscripción desde el SW (pushsubscriptionchange)
 app.post('/api/push/resubscribe', async (req, res) => {
   try {
     const { subscription, oldEndpoint, token: tokenBody } = req.body || {};
@@ -647,7 +658,6 @@ app.post('/api/push/resubscribe', async (req, res) => {
     const lista = actual ? actual.data : [];
     const sha = actual ? actual.sha : null;
 
-    // Eliminamos el endpoint viejo y cualquier duplicado del nuevo
     const filtrada = lista.filter(s =>
       s.subscription?.endpoint !== subscription.endpoint &&
       (!oldEndpoint || s.subscription?.endpoint !== oldEndpoint)
@@ -663,7 +673,6 @@ app.post('/api/push/resubscribe', async (req, res) => {
         userId = String(sesion.id);
       }
     } else {
-      // Sin sesión: guardamos huérfana para no perderla; se reasociará al próximo subscribe
       userId = null;
       rol = 'desconocido';
     }
@@ -760,9 +769,8 @@ app.post('/api/auth/register', rateLimitAuth, async (req, res) => {
 });
 
 app.post('/api/auth/logout', requireAuth, (req, res) => {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-  if (token) SESIONES.delete(token);
+  // Con tokens firmados el logout es stateless: el cliente borra su token.
+  // No hay estado en el servidor que borrar. Respondemos ok igualmente.
   res.json({ ok: true });
 });
 
@@ -970,7 +978,6 @@ app.put('/api/guaguas/:placa', requireAuth, requirePermiso('guaguas.editar'), as
     });
     await guardarJSON('guaguas', lista, actual?.sha);
 
-    // --- AVISAR A CLIENTES CON RESERVAS ACTIVAS SI ENTRA A TALLER ---
     const estadoNuevo = lista[idx].estado;
     if (estadoNuevo === 'taller' && estadoAnterior !== 'taller') {
       await notificarClientesDeGuagua(
@@ -1007,7 +1014,6 @@ app.put('/api/guaguas/:placa/cambiar-placa', requireAuth, requirePermiso('guagua
       }
     } catch (e) { }
 
-    // --- AVISAR A CLIENTES CON RESERVAS AFECTADAS ---
     await notificarClientesDeGuagua(
       nuevaPlaca,
       'Viajes Perdomo',
@@ -1038,7 +1044,7 @@ app.delete('/api/guaguas/:placa/:fecha', requireAuth, requirePermiso('guaguas.ed
 });
 
 // ==========================================
-// RESERVAS (CON NOTIFICACIONES PUSH Y CANCELACIÓN CLIENTE)
+// RESERVAS
 // ==========================================
 app.get('/api/reservas', requireAuth, requirePermiso('reservas.ver'), async (req, res) => {
   try {
@@ -1091,7 +1097,6 @@ app.post('/api/reservas', requireAuth, async (req, res) => {
     });
     await guardarJSON('notificaciones', notifs, notifsData?.sha);
 
-    // --- ENVIAR PUSH A ADMIN Y AL GESTOR ---
     const destinatarios = [...(await idsAdmins())];
     if (nuevaReserva.gestorId) destinatarios.push(String(nuevaReserva.gestorId));
 
@@ -1115,7 +1120,6 @@ app.put('/api/reservas/:id', requireAuth, async (req, res) => {
     const index = reservas.findIndex(r => r.id === req.params.id);
     if (index === -1) return res.status(404).json({ error: 'No encontrada' });
 
-    // --- VALIDACIÓN DE PERMISOS ---
     if (req.sesion.rol === 'cliente') {
       if (norm(reservas[index].email) !== norm(req.sesion.email)) {
         return res.status(403).json({ error: 'Esta reserva no te pertenece' });
@@ -1135,7 +1139,6 @@ app.put('/api/reservas/:id', requireAuth, async (req, res) => {
     const estadoAnterior = reservas[index].estado;
     const estadoNuevo = req.body.estado;
 
-    // Liberar asientos si se cancela o rechaza
     const estadosQueLiberan = ['cancelada', 'cancelada_admin', 'rechazada'];
     if (estadosQueLiberan.includes(estadoNuevo) && !estadosQueLiberan.includes(estadoAnterior)) {
       const guaguasData = await leerJSON('guaguas', true);
@@ -1155,7 +1158,6 @@ app.put('/api/reservas/:id', requireAuth, async (req, res) => {
     reservas[index] = { ...reservas[index], ...req.body };
     await guardarJSON('reservas', reservas, reservasData.sha);
 
-    // --- PUSH SEGÚN QUIÉN HIZO EL CAMBIO ---
     if (estadoAnterior !== estadoNuevo) {
       const mensajes = {
         confirmada: 'CONFIRMADA ✅',
@@ -1167,7 +1169,6 @@ app.put('/api/reservas/:id', requireAuth, async (req, res) => {
       const accion = mensajes[estadoNuevo] || `CAMBIADA A ${estadoNuevo.toUpperCase()}`;
       const reserva = reservas[index];
 
-      // Formatear fecha: de YYYY-MM-DD a DD/MM/YYYY
       let fechaFormateada = reserva.fechaViaje;
       if (reserva.fechaViaje) {
         const [year, month, day] = reserva.fechaViaje.split('-');
@@ -1175,7 +1176,6 @@ app.put('/api/reservas/:id', requireAuth, async (req, res) => {
       }
 
       if (req.sesion.rol === 'cliente') {
-        // El cliente canceló: avisar a admins + gestor de la reserva
         const destinatarios = [...(await idsAdmins())];
         if (reserva.gestorId) destinatarios.push(String(reserva.gestorId));
         if (destinatarios.length) {
@@ -1187,8 +1187,6 @@ app.put('/api/reservas/:id', requireAuth, async (req, res) => {
           );
         }
       } else {
-        // Admin/gestor cambió el estado: avisar al cliente
-        // 🩹 tag por reserva para que actualizaciones del mismo estado se agrupen
         await enviarPushAUsuarios(
           [norm(reserva.email)],
           'Viajes Perdomo',
@@ -1225,7 +1223,6 @@ app.delete('/api/reservas/:id', requireAuth, requirePermiso('reservas.eliminar')
 
     await guardarJSON('reservas', reservas.filter(r => r.id !== req.params.id), reservasData.sha);
 
-    // --- AVISAR AL CLIENTE DE LA ELIMINACIÓN ---
     if (reserva.email) {
       await enviarPushAUsuarios(
         [norm(reserva.email)],
@@ -1284,7 +1281,6 @@ app.post('/api/notificaciones', requireAuth, requirePermiso('notificaciones.marc
     lista.push(nueva);
     await guardarJSON('notificaciones', lista, actual?.sha);
 
-    // --- PUSH AL DESTINATARIO LÓGICO ---
     const destinatarios = new Set();
 
     if (req.body.email) destinatarios.add(norm(req.body.email));
