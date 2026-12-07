@@ -45,7 +45,8 @@
     "codigo": "VP-UDX77X",
     "total": 20000,
     "moneda": "CUP",
-    "estado": "confirmada",
-    "createdAt": "2026-12-07T17:41:14.296Z"
+    "estado": "cancelada_admin",
+    "createdAt": "2026-12-07T17:41:14.296Z",
+    "motivoCancelacion": "F"
   }
 ]
