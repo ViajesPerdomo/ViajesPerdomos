@@ -501,5 +501,17 @@
     "leida": false,
     "informada": false,
     "gestorId": null
+  },
+  {
+    "tipo": "info",
+    "mensaje": "Reserva VP-L05CI6 marcada como confirmada.",
+    "cliente": "Gricel",
+    "email": "dgrisel940@gmail.com",
+    "codigoReserva": "VP-L05CI6",
+    "id": "1796655747344",
+    "fecha": "2026-12-07T15:02:27.344Z",
+    "leida": false,
+    "informada": false,
+    "gestorId": null
   }
 ]
