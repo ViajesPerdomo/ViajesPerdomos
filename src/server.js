@@ -1376,6 +1376,10 @@ app.get('/api/diagnostico/sesion', requireAuth, async (req, res) => {
   } catch (e) { res.status(500).json({ error: 'Error en diagnóstico', detalle: e.message }); }
 });
 
+// Ruta para servir el admin en /admin/
+app.get('/admin', (req, res) => {
+  res.sendFile(path.join(__dirname, '../public/admin.html'));
+});
 // ==========================================
 // ARRANQUE
 // ==========================================
