@@ -83,8 +83,8 @@ self.addEventListener('push', (event) => {
 
   const opciones = {
     body: data.body || 'Tienes una nueva notificación.',
-    icon: data.icon || '/icon-192.png',
-    badge: data.badge || '/badge-72.png',
+    icon: data.icon || '/icon-admin-192.png',
+    badge: data.badge || '/badge-admin-72.png',
     tag: data.tag || ('vp-admin-notif-' + Date.now()),
     renotify: true,
     data: {
