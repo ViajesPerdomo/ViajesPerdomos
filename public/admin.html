@@ -7,9 +7,9 @@
   <title>Panel — Viajes Perdomo</title>
   <link rel="stylesheet" href="/admin.css" />
   <link rel="manifest" href="/manifest-admin.webmanifest" />
-<meta name="theme-color" content="#0f766e" />
-<meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="apple-touch-icon" href="/icon-admin-192.png" />
 </head>
 <body>
 
@@ -484,6 +484,8 @@
 
     /* ==========================================================
        PUSH (se dispara desde iniciarPanel en admin.js)
+       Alineado con la firma (forzar = false) del admin.js parcheado
+       y con manejo de permiso denegado.
        ========================================================== */
     function urlBase64ToUint8Array(base64String) {
       const padding = '='.repeat((4 - base64String.length % 4) % 4);
@@ -494,15 +496,24 @@
       return outputArray;
     }
 
-    window.inicializarPush = async function inicializarPush() {
+    window.inicializarPush = async function inicializarPush(forzar = false) {
       if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+
+      if (Notification.permission === 'denied') {
+        mostrarToast('Notificaciones bloqueadas. Actívalas en ajustes del navegador.', 'error');
+        return;
+      }
+
       try {
         const reg = await navigator.serviceWorker.ready;
         let subscription = await reg.pushManager.getSubscription();
-        if (!subscription) {
-          const permiso = await Notification.requestPermission();
-          if (permiso !== 'granted') return;
-          const resKey = await apiFetch('/api/push/vapid-public-key');
+
+        if (!subscription || forzar) {
+          if (Notification.permission === 'default') {
+            const permiso = await Notification.requestPermission();
+            if (permiso !== 'granted') return;
+          }
+          const resKey = await fetch('/api/push/vapid-public-key');
           const { publicKey } = await resKey.json();
           if (!publicKey) return;
           subscription = await reg.pushManager.subscribe({
@@ -510,6 +521,7 @@
             applicationServerKey: urlBase64ToUint8Array(publicKey)
           });
         }
+
         await apiFetch('/api/push/subscribe', {
           method: 'POST',
           body: JSON.stringify({ subscription })
@@ -674,7 +686,24 @@
         out.textContent = 'Error: ' + e.message;
       }
     };
-    navigator.serviceWorker.register('/sw-admin.js', { scope: '/admin/' })
+
+    /* ==========================================================
+       SERVICE WORKER DEL ADMIN
+       scope: '/admin' → aísla del sw.js del cliente (scope '/').
+       ========================================================== */
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw-admin.js', { scope: '/admin' })
+          .then(reg => console.log('SW admin registrado:', reg.scope))
+          .catch(err => console.warn('SW admin no registrado:', err));
+      });
+
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event.data && event.data.type === 'PUSH_RESUBSCRIBED_ORPHAN') {
+          if (typeof window.inicializarPush === 'function') window.inicializarPush();
+        }
+      });
+    }
   </script>
 </body>
 </html>
