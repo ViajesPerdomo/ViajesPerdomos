@@ -426,7 +426,7 @@
     "codigoReserva": "VP-6MNJMP",
     "id": "1796654947370",
     "fecha": "2026-12-07T14:49:07.370Z",
-    "leida": false,
+    "leida": true,
     "informada": false,
     "gestorId": null
   },
