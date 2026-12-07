@@ -1,9 +1,6 @@
 // ==========================================================
 // admin.js — Panel Viajes Perdomo
-// Versión corregida: aislamiento, toast, validaciones,
-// delegación de eventos, polling no intrusivo, imágenes,
-// push con IDB, sin doble push, sesión persistente en
-// localStorage y apiFetch con reintento ante 401.
+// Versión: Con historial de viajes completados
 // ==========================================================
 
 // ---------- Estado global ----------
@@ -15,10 +12,8 @@ let CURRENT_USER = null, PWA_CONFIG = {}, html5QrCode = null, reservaEscaneadaAc
 let audioCtx, audioInterval = null, pollingInterval = null, notifPollingInterval = null;
 let fotoGuaguaBase64 = null;
 
-// Set de notificaciones ya vistas para sonar solo con nuevas
 let NOTIFS_VISTAS = new Set();
 
-// Cache de la última carga buena por recurso
 const ULTIMO_BUENO = {
   guaguas: [], reservas: [], credenciales: [], usuarios: [], valoraciones: [],
   origenes: [], destinos: [], choferes: [], notificaciones: [], config: {}
@@ -34,7 +29,6 @@ const norm = (s) => String(s || '').trim().toLowerCase();
 const TOKEN_KEY = 'vp_admin_token';
 const USER_KEY  = 'vp_admin_user';
 
-// IndexedDB para que el SW pueda autenticar pushsubscriptionchange
 const IDB_NAME = 'vp-auth';
 const IDB_STORE = 'kv';
 const IDB_KEY = 'token';
@@ -68,8 +62,6 @@ async function borrarTokenDeIDB() {
   } catch {}
 }
 
-// FIX: localStorage en vez de sessionStorage (sobrevive a que el sistema
-// mate la pestaña/PWA en segundo plano).
 function getToken() { return localStorage.getItem(TOKEN_KEY); }
 
 function setSesion(token, usuario) {
@@ -95,9 +87,6 @@ function limpiarSesion() {
   borrarTokenDeIDB();
 }
 
-// FIX: reintento único ante 401 antes de limpiar sesión.
-// Un 401 puede ser un cold start del server o un proxy intermedio;
-// solo limpiamos sesión si el segundo intento también da 401.
 async function apiFetch(url, opts = {}) {
   const token = getToken();
   const headers = {
@@ -114,7 +103,6 @@ async function apiFetch(url, opts = {}) {
   }
 
   if (res.status === 401) {
-    // Reintento único por cold start / red
     await new Promise(r => setTimeout(r, 1500));
     try {
       res = await fetch(url, { ...opts, headers });
@@ -305,7 +293,6 @@ function reproducirSonido() {
   } catch { /* noop */ }
 }
 
-// Sonar solo cuando aparecen notificaciones NUEVAS no leídas
 function chequearNotificaciones() {
   const noLeidas = NOTIFICACIONES.filter(n => !n.leida);
   const nuevas = noLeidas.filter(n => !NOTIFS_VISTAS.has(n.id));
@@ -441,7 +428,6 @@ $('#btn-logout')?.addEventListener('click', async () => {
 });
 
 window.addEventListener('DOMContentLoaded', () => {
-  // FIX: leer de localStorage
   const token = getToken();
   const userRaw = localStorage.getItem(USER_KEY);
   if (token && userRaw) {
@@ -454,10 +440,9 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 });
 
-// Registrar SW + listener de mensajes
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(err => console.warn('SW no registrado:', err));
+    navigator.serviceWorker.register('/sw-admin.js').catch(err => console.warn('SW no registrado:', err));
   });
   navigator.serviceWorker.addEventListener('message', (event) => {
     if (event.data && event.data.type === 'PUSH_RESUBSCRIBED_ORPHAN') {
@@ -546,9 +531,18 @@ async function cargarTodo() {
 
     descartarAjenos();
     agruparGuaguas();
-    renderDashboard(); renderRutas(); renderGuaguas(); renderChoferes();
-    renderReservas(); renderClientes(); renderCredenciales(); renderNotificaciones();
-    cargarConfigPWA(); chequearNotificaciones();
+    renderDashboard(); 
+    renderRutas(); 
+    renderGuaguas(); 
+    renderChoferes();
+    renderReservas(); 
+    renderCompletados(); // 🩹 NUEVA VISTA
+    renderClientes(); 
+    renderCredenciales(); 
+    renderNotificaciones();
+    cargarConfigPWA(); 
+    chequearNotificaciones();
+    
     if (typeof aplicarPermisosUI === 'function') aplicarPermisosUI();
   } catch (e) {
     if (e.message !== 'Sesión expirada') console.error('cargarTodo:', e);
@@ -659,7 +653,7 @@ function renderReservas() {
   const contenedor = $('#lista-reservas');
   if (!contenedor) return;
   const filtroFecha = $('#filtro-fecha-reserva')?.value;
-  let lista = RESERVAS.slice();
+  let lista = RESERVAS.filter(r => r.estado !== 'completada'); // Ocultar completadas aquí
   if (filtroFecha) lista = lista.filter(r => r.fechaViaje === filtroFecha);
   lista.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 
@@ -758,7 +752,6 @@ window.cambiarEstadoReserva = async (id, nuevoEstado) => {
       return toast(err.error || 'Error al actualizar reserva', 'error');
     }
 
-    // Sin email → evita doble push (el PUT /reservas ya envía push al cliente)
     try {
       await apiFetch('/api/notificaciones', {
         method: 'POST',
@@ -830,7 +823,6 @@ window.confirmarCambioEstadoConMotivo = async () => {
       return toast(err.error || 'Error al procesar', 'error');
     }
 
-    // Sin email → evita doble push
     try {
       await apiFetch('/api/notificaciones', {
         method: 'POST',
@@ -863,6 +855,123 @@ window.eliminarReserva = async (id) => {
 };
 
 $('#filtro-fecha-reserva')?.addEventListener('change', renderReservas);
+
+// ==========================================================
+// VIAJES COMPLETADOS (NUEVA VISTA)
+// ==========================================================
+function renderCompletados() {
+  const cont = $('#lista-completados');
+  if (!cont) return;
+
+  // Filtramos las reservas que ya están completadas
+  const completadas = RESERVAS.filter(r => r.estado === 'completada');
+  
+  // Agrupamos por Guagua y Fecha de Viaje
+  const viajes = {};
+  completadas.forEach(r => {
+    const key = `${r.guaguaId}_${r.fechaViaje}`;
+    if (!viajes[key]) {
+      viajes[key] = {
+        guaguaId: r.guaguaId,
+        fechaViaje: r.fechaViaje,
+        pasajeros: [],
+        totalCUP: 0,
+        totalMLC: 0,
+        totalAsientos: 0
+      };
+    }
+    viajes[key].pasajeros.push(r);
+    if (r.moneda === 'MLC') viajes[key].totalMLC += Number(r.total || 0);
+    else viajes[key].totalCUP += Number(r.total || 0);
+    viajes[key].totalAsientos += Number(r.cantidad || 0);
+  });
+
+  // Convertimos a array y ordenamos por fecha (más recientes primero)
+  const listaViajes = Object.values(viajes).sort((a, b) => b.fechaViaje.localeCompare(a.fechaViaje));
+
+  if (listaViajes.length === 0) {
+    cont.innerHTML = '<p style="color:var(--muted);">Aún no hay viajes completados en el historial.</p>';
+    return;
+  }
+
+  cont.innerHTML = listaViajes.map(v => {
+    const g = GUAGUAS_AGRUPADAS.find(x => x.placa === v.guaguaId);
+    const ruta = g ? `${g.origen} → ${g.destino}` : 'Ruta desconocida';
+    
+    return `
+      <div class="item-card" style="border-left: 4px solid var(--success);">
+        <div class="item-header">
+          <div class="item-title">🚌 ${escapeHtml(v.guaguaId)} — ${escapeHtml(ruta)}</div>
+          <span class="estado" style="background:#dcfce7; color:#166534;">✅ Completado</span>
+        </div>
+        <div style="font-size:0.9rem; margin-bottom: 0.5rem;">
+          <strong>Fecha:</strong> ${formatFecha(v.fechaViaje)} | 
+          <strong>Salida:</strong> ${g ? escapeHtml(g.salida) : '?'} <br>
+          <strong>Pasajeros:</strong> ${v.totalAsientos} asientos confirmados.
+        </div>
+        <div style="background:#f8fafc; padding:0.6rem; border-radius:6px; margin-bottom:0.8rem;">
+          <strong>Recaudación:</strong> 
+          ${v.totalCUP > 0 ? `<span style="color:var(--success); font-weight:bold; margin-right:10px;">${v.totalCUP} CUP</span>` : ''}
+          ${v.totalMLC > 0 ? `<span style="color:var(--success); font-weight:bold;">${v.totalMLC} MLC</span>` : ''}
+        </div>
+        <button type="button" class="btn-secondary" 
+                data-accion="ver-detalle-viaje" data-guagua="${escapeAttr(v.guaguaId)}" data-fecha="${escapeAttr(v.fechaViaje)}" style="width: 100%;">
+          🔍 Ver Lista de Pasajeros
+        </button>
+      </div>
+    `;
+  }).join('');
+}
+
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-accion="ver-detalle-viaje"]');
+  if (btn) {
+    abrirDetalleCompletado(btn.dataset.guagua, btn.dataset.fecha);
+  }
+});
+
+window.abrirDetalleCompletado = (guaguaId, fecha) => {
+  const g = GUAGUAS_AGRUPADAS.find(x => x.placa === guaguaId);
+  const ruta = g ? `${g.origen} → ${g.destino}` : 'Ruta desconocida';
+  
+  // Filtrar las reservas completadas para este viaje específico
+  const pasajeros = RESERVAS.filter(r => 
+    r.estado === 'completada' && 
+    String(r.guaguaId) === String(guaguaId) && 
+    r.fechaViaje === fecha
+  );
+
+  let totalCUP = 0, totalMLC = 0;
+  pasajeros.forEach(p => {
+    if (p.moneda === 'MLC') totalMLC += Number(p.total || 0);
+    else totalCUP += Number(p.total || 0);
+  });
+
+  // Rellenar el resumen
+  $('#detalle-resumen').innerHTML = `
+    <p><strong>Ruta:</strong> ${escapeHtml(ruta)}</p>
+    <p><strong>Fecha de Viaje:</strong> ${formatFecha(fecha)}</p>
+    <p><strong>Total Recaudado:</strong> 
+      ${totalCUP > 0 ? `<span style="color:var(--success); font-weight:bold;">${totalCUP} CUP</span>` : ''}
+      ${totalMLC > 0 ? `<span style="color:var(--success); font-weight:bold;">${totalMLC} MLC</span>` : ''}
+    </p>
+    <p><strong>Total Pasajeros:</strong> ${pasajeros.reduce((acc, p) => acc + Number(p.cantidad), 0)}</p>
+  `;
+
+  // Rellenar la tabla
+  $('#tabla-pasajeros').innerHTML = pasajeros.map(p => `
+    <tr>
+      <td style="padding:0.5rem; border-bottom:1px solid var(--border);">${escapeHtml(p.nombre)}</td>
+      <td style="padding:0.5rem; border-bottom:1px solid var(--border);">${escapeHtml(p.ci || '—')}</td>
+      <td style="padding:0.5rem; border-bottom:1px solid var(--border);">${escapeHtml(p.telefono || '—')}</td>
+      <td style="padding:0.5rem; border-bottom:1px solid var(--border);">${escapeHtml(p.codigo)}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="4" style="padding:1rem; text-align:center;">No hay pasajeros registrados.</td></tr>';
+
+  // Abrir el modal
+  $('#modal-titulo-detalle').textContent = `Detalle: ${ruta} (${formatFecha(fecha)})`;
+  $('#modal-detalle-completado').classList.add('open');
+};
 
 // ==========================================================
 // NOTIFICACIONES
