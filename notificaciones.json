@@ -513,5 +513,17 @@
     "leida": false,
     "informada": false,
     "gestorId": null
+  },
+  {
+    "tipo": "reserva_afectada",
+    "mensaje": "Reserva VP-1H6S8Q cancelada por el administrador. Motivo: F",
+    "cliente": "Gricel",
+    "email": "dgrisel940@gmail.com",
+    "codigoReserva": "VP-1H6S8Q",
+    "id": "1796665240575",
+    "fecha": "2026-12-07T17:40:40.575Z",
+    "leida": false,
+    "informada": false,
+    "gestorId": null
   }
 ]
