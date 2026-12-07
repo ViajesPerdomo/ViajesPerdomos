@@ -1,10 +1,9 @@
 // ==========================================
 // SERVICE WORKER — Viajes Perdomo ADMIN
-// Versión: v3
-// Alineado con admin.html servido en /admin.html
+// Versión: v3 (alineado a /admin, scope /admin)
 // ==========================================
 const CACHE_NAME = 'vp-admin-cache-v3';
-const SHELL = ['/admin.html', '/manifest-admin.webmanifest'];
+const SHELL = ['/admin', '/manifest-admin.webmanifest'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
@@ -32,12 +31,11 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
 
-  // API y HTML: Network-First (datos frescos)
+  // API y HTML del admin: Network-First
   if (
     url.pathname.startsWith('/api/') ||
-    url.pathname.endsWith('.html') ||
-    url.pathname === '/' ||
-    url.pathname === '/admin'
+    url.pathname === '/admin' ||
+    url.pathname.endsWith('.html')
   ) {
     e.respondWith(
       fetch(e.request)
@@ -50,7 +48,7 @@ self.addEventListener('fetch', (e) => {
         })
         .catch(() =>
           caches.match(e.request).then(cached =>
-            cached || (e.request.mode === 'navigate' ? caches.match('/admin.html') : Response.error())
+            cached || (e.request.mode === 'navigate' ? caches.match('/admin') : Response.error())
           )
         )
     );
@@ -94,7 +92,7 @@ self.addEventListener('push', (event) => {
     tag: data.tag || ('vp-admin-notif-' + Date.now()),
     renotify: true,
     data: {
-      url: data.url || '/admin.html',
+      url: data.url || '/admin',
       timestamp: Date.now()
     },
     vibrate: [200, 100, 200],
@@ -105,15 +103,12 @@ self.addEventListener('push', (event) => {
   event.waitUntil(self.registration.showNotification(titulo, opciones));
 });
 
-// ==========================================
-// CLICK EN NOTIFICACIÓN
-// ==========================================
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
   let urlDestino = event.notification.data && event.notification.data.url
     ? event.notification.data.url
-    : '/admin.html';
+    : '/admin';
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
@@ -134,7 +129,7 @@ self.addEventListener('notificationclick', (event) => {
 });
 
 // ==========================================
-// RE-SUSCRIPCIÓN AUTOMÁTICA
+// Re-suscripción automática
 // ==========================================
 self.addEventListener('pushsubscriptionchange', (event) => {
   event.waitUntil((async () => {
@@ -176,6 +171,12 @@ self.addEventListener('pushsubscriptionchange', (event) => {
           token: token || undefined
         })
       });
+
+      // Avisar a la página para que reintente asociar la suscripción
+      const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of clientList) {
+        client.postMessage({ type: 'PUSH_RESUBSCRIBED_ORPHAN' });
+      }
     } catch (err) {
       console.warn('[SW-ADMIN] pushsubscriptionchange falló:', err);
     }
