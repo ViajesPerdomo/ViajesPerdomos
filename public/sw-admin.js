@@ -32,7 +32,7 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
 
   // API y HTML: Network-First (datos frescos)
-  if (url.pathname.startsWith('/api/') || url.pathname.endsWith('.html') || url.pathname === '/admin') {
+  if (url.pathname.startsWith('/api/') || url.pathname.endsWith('.html') || url.pathname === '/admin.html') {
     e.respondWith(
       fetch(e.request)
         .then(res => {
@@ -88,7 +88,7 @@ self.addEventListener('push', (event) => {
     tag: data.tag || ('vp-admin-notif-' + Date.now()),
     renotify: true,
     data: {
-      url: data.url || '/admin',
+      url: data.url || '/admin.html',
       timestamp: Date.now()
     },
     vibrate: [200, 100, 200],
@@ -104,7 +104,7 @@ self.addEventListener('notificationclick', (event) => {
 
   let urlDestino = event.notification.data && event.notification.data.url
     ? event.notification.data.url
-    : '/admin';
+    : '/admin.html';
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
