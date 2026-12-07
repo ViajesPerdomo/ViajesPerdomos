@@ -1,9 +1,10 @@
 // ==========================================
 // SERVICE WORKER — Viajes Perdomo ADMIN
-// Versión: v2
+// Versión: v3
+// Alineado con admin.html servido en /admin.html
 // ==========================================
-const CACHE_NAME = 'vp-admin-cache-v2';
-const SHELL = ['/admin', '/admin.html', '/manifest-admin.webmanifest'];
+const CACHE_NAME = 'vp-admin-cache-v3';
+const SHELL = ['/admin.html', '/manifest-admin.webmanifest'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
@@ -32,7 +33,12 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
 
   // API y HTML: Network-First (datos frescos)
-  if (url.pathname.startsWith('/api/') || url.pathname.endsWith('.html') || url.pathname === '/admin.html') {
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.endsWith('.html') ||
+    url.pathname === '/' ||
+    url.pathname === '/admin'
+  ) {
     e.respondWith(
       fetch(e.request)
         .then(res => {
@@ -84,7 +90,7 @@ self.addEventListener('push', (event) => {
   const opciones = {
     body: data.body || 'Tienes una nueva notificación.',
     icon: data.icon || '/icon-admin-192.png',
-    badge: data.badge || '/badge-admin-72.png',
+    badge: data.badge || '/badge-72.png',
     tag: data.tag || ('vp-admin-notif-' + Date.now()),
     renotify: true,
     data: {
@@ -99,6 +105,9 @@ self.addEventListener('push', (event) => {
   event.waitUntil(self.registration.showNotification(titulo, opciones));
 });
 
+// ==========================================
+// CLICK EN NOTIFICACIÓN
+// ==========================================
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
@@ -125,7 +134,7 @@ self.addEventListener('notificationclick', (event) => {
 });
 
 // ==========================================
-// Re-suscripción automática
+// RE-SUSCRIPCIÓN AUTOMÁTICA
 // ==========================================
 self.addEventListener('pushsubscriptionchange', (event) => {
   event.waitUntil((async () => {
@@ -135,7 +144,7 @@ self.addEventListener('pushsubscriptionchange', (event) => {
 
       const nuevaSub = await self.registration.pushManager.subscribe(opciones);
 
-      // Token desde IndexedDB (lo guarda el admin con clave 'token' en 'vp-auth')
+      // Token desde IndexedDB (lo guarda admin.js con clave 'token' en 'vp-auth')
       let token = null;
       try {
         token = await new Promise((resolve) => {
